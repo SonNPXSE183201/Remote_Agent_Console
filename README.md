@@ -78,3 +78,19 @@ npm run typecheck
 - Listens only on localhost and Tailscale, never `0.0.0.0`.
 - Agents only work in allow-listed folders. The file viewer is read-only and blocks `..`, symlinks and junctions that escape the folder.
 - Secrets (auth.json, credentials) are never sent to the client. Emails are masked.
+
+## Two-factor sign-in (MFA)
+
+Accounts page → **Security · Two-factor** → **Enable MFA**: scan the QR code with Microsoft Authenticator (or any TOTP app) and enter the 6-digit code.
+Once enabled, a new browser needs the pairing code **and** a current 6-digit code; it is then trusted for 30 days.
+Trusted devices can be signed out from the same panel. Codes work once, and 5 wrong codes lock sign-in for 5 minutes.
+
+Lost the phone? On the home PC run `npm run mfa:reset` and restart the daemon: MFA turns off and every trusted device is forgotten.
+
+## Tailscale firewall rule
+
+So that the phone can reach the daemon over Tailscale only, run once in an **administrator** PowerShell:
+
+```powershell
+New-NetFirewallRule -DisplayName "Remote Agent Console (Tailscale)" -Direction Inbound -Protocol TCP -LocalPort 8787 -RemoteAddress 100.64.0.0/10 -Action Allow
+```

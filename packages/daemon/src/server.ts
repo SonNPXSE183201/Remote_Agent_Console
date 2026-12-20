@@ -13,6 +13,8 @@ import { registerAccountRoutes } from "./accounts/index.js";
 import { registerProjectRoutes } from "./projects/index.js";
 import { registerSessionRoutes } from "./index/index.js";
 import { registerPtyRoutes } from "./pty/index.js";
+import { createMfa } from "./auth/mfa.js";
+import { MFA_OPEN_ROUTES, registerAuthRoutes, sessionOf } from "./auth/routes.js";
 
 export function tokenOk(expected: string, given: string | undefined): boolean {
   if (!given) return false;
@@ -31,7 +33,7 @@ export async function buildServer(ctx: Ctx): Promise<FastifyInstance> {
       // Never write the pairing token (WebSocket ?token=) to daemon.log.
       serializers: {
         req: (req: { method: string; url: string; ip?: string }) => ({
-          method: req.method, url: req.url.replace(/([?&]token=)[^&]*/gi, "$1<redacted>"), remoteAddress: req.ip,
+          method: req.method, url: req.url.replace(/([?&](?:token|session)=)[^&]*/gi, "$1<redacted>"), remoteAddress: req.ip,
         }),
       },
     },
@@ -41,11 +43,17 @@ export async function buildServer(ctx: Ctx): Promise<FastifyInstance> {
   await app.register(cors, { origin: [/^http:\/\/(localhost|127\.0\.0\.1):5173$/] });
   await app.register(websocket);
 
+  const mfa = createMfa(ctx.config.dataDir);
   // ---- auth for every /api route except health ----
   app.addHook("onRequest", async (req, reply) => {
     if (!req.url.startsWith("/api/") || req.url.startsWith("/api/health")) return;
     if (!tokenOk(ctx.config.token, bearer(req.headers.authorization))) {
       return reply.code(401).send({ error: "unauthorized" });
+    }
+    // Second factor: with MFA on, the pairing token alone only reaches the sign-in routes.
+    const route = req.url.split("?")[0];
+    if (mfa.enabled() && !MFA_OPEN_ROUTES.has(route) && !mfa.validSession(sessionOf(req))) {
+      return reply.code(401).send({ error: "mfa_required" });
     }
   });
 
@@ -74,6 +82,7 @@ export async function buildServer(ctx: Ctx): Promise<FastifyInstance> {
     };
   });
 
+  await registerAuthRoutes(app, mfa, ctx.config.hostName);
   await registerAccountRoutes(app, ctx);
   await registerProjectRoutes(app, ctx);
   await registerSessionRoutes(app, ctx);
@@ -81,8 +90,9 @@ export async function buildServer(ctx: Ctx): Promise<FastifyInstance> {
 
   // ---- WebSocket hub ----
   app.get("/ws", { websocket: true }, (socket, req) => {
-    const q = req.query as { token?: string };
+    const q = req.query as { token?: string; session?: string };
     if (!tokenOk(ctx.config.token, q.token)) { socket.close(4401, "unauthorized"); return; }
+    if (mfa.enabled() && !mfa.validSession(q.session)) { socket.close(4403, "mfa_required"); return; }
     const subs = new Map<string, () => void>();
     const send = (m: ServerWsMessage) => { if (socket.readyState === 1) socket.send(JSON.stringify(m)); };
     const offBroadcast = ctx.bus.onBroadcast((m) => {

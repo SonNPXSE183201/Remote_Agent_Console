@@ -16,17 +16,23 @@ export function loadConfig(): DaemonConfig {
   const file = path.join(dataDir, "config.json");
   let stored: Partial<DaemonConfig> = {};
   if (existsSync(file)) stored = JSON.parse(readFileSync(file, "utf8"));
-  const cfg: DaemonConfig = {
-    host: process.env.RAC_HOST ?? stored.host ?? "127.0.0.1,tailscale",
-    port: Number(process.env.RAC_PORT ?? stored.port ?? 8787),
-    token: process.env.RAC_TOKEN ?? stored.token ?? randomBytes(24).toString("base64url"),
+  // Persist only real settings; RAC_* env overrides apply to this run and are never written back.
+  const persisted: DaemonConfig = {
+    host: stored.host ?? "127.0.0.1,tailscale",
+    port: Number(stored.port ?? 8787),
+    token: stored.token ?? randomBytes(24).toString("base64url"),
     dataDir,
     allowedRoots: stored.allowedRoots ?? [],
     hostName: stored.hostName ?? os.hostname(),
     webDist: stored.webDist,
   };
-  saveConfig(cfg);
-  return cfg;
+  saveConfig(persisted);
+  return {
+    ...persisted,
+    host: process.env.RAC_HOST ?? persisted.host,
+    port: Number(process.env.RAC_PORT ?? persisted.port),
+    token: process.env.RAC_TOKEN ?? persisted.token,
+  };
 }
 
 export function saveConfig(cfg: DaemonConfig): void {

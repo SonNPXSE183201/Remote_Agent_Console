@@ -7,6 +7,7 @@ import { AccountsPage, BoardPage, FilesPage, TimelinePage } from './routes'
 import { Dialogs, ProjectButton } from './Projects'
 import { Overview } from './Overview'
 import { Sessions } from './sessions/Sessions'
+import { MfaPage } from './security/Security'
 import './App.css'
 
 const links: [string,string,IconName][]=[
@@ -142,9 +143,10 @@ export default function App() {
   const mock=import.meta.env.DEV && localStorage.getItem('rac.mock')==='1'
   const paired=Boolean(getToken())||mock
   const {pathname}=useLocation()
-  const check=useApi(api.check,'auth',paired && pathname!=='/connect')
+  const check=useApi(api.check,'auth',paired && pathname!=='/connect' && pathname!=='/mfa')
   if(pathname==='/connect')return <Connect/>
   if(!paired) return <Navigate to="/connect" replace/>
+  if(pathname==='/mfa')return <div className="shell"><MfaPage/></div>
   if(check.loading) return <Skeleton/>
   return <AppProvider><Dialogs><Shell/></Dialogs></AppProvider>
 }

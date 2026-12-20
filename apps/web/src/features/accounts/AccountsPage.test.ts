@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Account } from '@rac/shared';
 const mocks = vi.hoisted(() => ({ agents: vi.fn(), accounts: vi.fn(), createAccount: vi.fn(), loginAccount: vi.fn(), updateAccount: vi.fn() }));
 vi.mock('../../api/client', () => ({ api: mocks, live: { on: () => () => {} } }));
+vi.mock('../../security/Security', () => ({ SecurityPanel: () => null }));
 vi.mock('../terminal/TerminalView', () => ({ TerminalView: ({ ptyId }: { ptyId: string }) => createElement('div', null, `Terminal ${ptyId}`) }));
 import { AccountsPage } from './AccountsPage';
 const account = (id: string, priority = 0): Account => ({ id: `codex:${id}`, agent: 'codex', label: id, profile: id, configDir: '', loggedIn: false, priority, email: 'test-person@example.test', usagePct: 18 });

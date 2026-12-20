@@ -60,7 +60,11 @@ export function installMock() {
   }
   const ok=async()=>({ok:true as const})
   const mock:typeof api={
-    check:ok,health:async()=>({ok:true,version:'dev'}),
+    check:ok,authStatus:async()=>({mfaEnabled:false,verified:true}),
+    mfaLogin:async()=>({session:'dev',expiresAt:at()}),mfaEnable:async()=>({session:'dev',expiresAt:at()}),
+    mfaSetup:async()=>({secret:'DEVSECRETDEVSECRET',uri:'otpauth://totp/dev',qrSvg:'<svg xmlns="http://www.w3.org/2000/svg"/>'}),
+    mfaDisable:ok,devices:async()=>[],revokeDevice:ok,logout:ok,
+    health:async()=>({ok:true,version:'dev'}),
     overview:async()=>({host:{name:'Home PC',version:'dev',online:true},running:ptys.filter(p=>p.status==='running').length,
       needsYou:approvals.length+ptys.filter(p=>p.status==='waiting').length,doneToday:9,agents,lowQuota:accounts.filter(a=>a.quotaExhausted)}),
     agents:async()=>agents,projects:async()=>[...projects],accounts:async()=>accounts,approvals:async()=>approvals,ptys:async()=>ptys,

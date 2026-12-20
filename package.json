@@ -3,14 +3,20 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "workspaces": ["packages/*", "apps/*"],
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
     "dev:daemon": "npm run dev -w @rac/daemon",
     "dev:web": "npm run dev -w @rac/web",
     "build": "npm run build -w @rac/shared && npm run build -w @rac/web && npm run build -w @rac/daemon",
     "start": "npm run start -w @rac/daemon",
     "test": "npm run test --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "mfa:reset": "npm run mfa:reset -w @rac/daemon"
   },
-  "engines": { "node": ">=22" }
+  "engines": {
+    "node": ">=22"
+  }
 }

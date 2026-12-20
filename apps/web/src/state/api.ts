@@ -3,6 +3,9 @@ import { ApiError, clearToken } from '../api/client'
 
 export function describeError(error:unknown) {
   if (error instanceof ApiError) {
+    if (error.message==='mfa_required') return 'Cần mã xác thực từ Microsoft Authenticator.'
+    // Daemon MFA errors are already written for people (Vietnamese).
+    if (/[^\x00-\x7F]/.test(error.message)) return error.message
     if (error.status===0) return 'Home PC đang ngoại tuyến'
     if (error.status===401) return 'Mã ghép đôi không hợp lệ. Hãy nhập lại mã.'
     if (error.status===403) return 'Bạn chưa được phép mở thư mục này.'
@@ -12,7 +15,11 @@ export function describeError(error:unknown) {
 }
 
 export function reportError(error:unknown) {
-  if (error instanceof ApiError && error.status===401) {
+  if (error instanceof ApiError && error.status===401 && error.message==='mfa_required') {
+    if (location.pathname!=='/mfa') location.replace('/mfa')
+    return describeError(error)
+  }
+  if (error instanceof ApiError && error.status===401 && error.message==='unauthorized') {
     clearToken()
     if (location.pathname!=='/connect') location.replace('/connect?invalid=1')
   }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { SecurityPanel } from '../../security/Security';
 import type { FormEvent, ReactNode } from 'react';
 import type { Account, AgentInfo, AgentKind, PtyInfo } from '@rac/shared';
 import { api, live } from '../../api/client';
@@ -116,6 +117,7 @@ export function AccountsPage() {
       </section>;
     })}</div>}
     <div className="ft-accounts__switch-row"><div><strong id="ft-auto-switch-label">Tự đổi tài khoản khi hết hạn mức</strong><p id="ft-auto-switch-help">Lưu lựa chọn trên thiết bị này. Chưa tự động đổi tài khoản trên máy tính.</p></div><button className="ft-accounts__switch" role="switch" aria-checked={autoSwitch} aria-labelledby="ft-auto-switch-label" aria-describedby="ft-auto-switch-help" onClick={() => { try { localStorage.setItem(SWITCH_KEY, String(!autoSwitch)); setAutoSwitch(!autoSwitch); } catch { setError('Trình duyệt không cho lưu lựa chọn trên thiết bị này.'); } }}><span /></button></div>
+    <SecurityPanel />
     {adding && <Dialog title="Thêm tài khoản" onClose={() => { if (!busy) setAdding(false); }}><form onSubmit={event => void create(event)} className="ft-accounts__form"><label>Agent<select value={agent} onChange={event => setAgent(event.target.value as AgentKind)}>{kinds.map(kind => <option key={kind} value={kind} disabled={!agents.find(info => info.agent === kind)?.installed}>{agentNames[kind]}</option>)}</select></label><label>Tên hồ sơ<input autoFocus value={profile} onChange={event => setProfile(event.target.value)} placeholder="work hoặc personal" maxLength={64} required /></label><p>Sau khi thêm, bấm Đăng nhập trên thẻ tài khoản để hoàn tất trong terminal.</p>{formError && <p className="ft-accounts__form-error" role="alert">{formError}</p>}<button className="ft-button ft-button--primary" disabled={busy || !agents.find(info => info.agent === agent)?.installed} type="submit">{busy ? 'Đang thêm…' : 'Thêm tài khoản'}</button></form></Dialog>}
     {login && <Dialog title={`Đăng nhập ${agentNames[login.agent]}`} wide onClose={closeLogin}><p className="ft-accounts__login-help">Làm theo hướng dẫn trong terminal. Khi đăng nhập xong, đóng hộp thoại để cập nhật tài khoản.</p><div className="ft-accounts__login-terminal"><TerminalView ptyId={login.ptyId} compact /></div></Dialog>}
   </main>;

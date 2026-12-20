@@ -22,6 +22,7 @@ async function main() {
   const index = createSessionIndex(config, bus);
   const pty = createPtyService(config, bus, { accounts, index, projects });
   const ctx: Ctx = { config, bus, accounts, projects, index, pty };
+  void accounts.list().catch(() => {}); // warm the account/agent probe so the first page load is instant
   await index.start();
   wireProjectStats(ctx);
   const app = await buildServer(ctx);

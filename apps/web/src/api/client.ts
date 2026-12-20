@@ -6,6 +6,11 @@ import type {
 
 const TOKEN_KEY = "rac.token";
 const BASE_KEY = "rac.base";
+const SESSION_KEY = "rac.session";
+/** Device session from MFA sign-in (sent as X-RAC-Session). */
+export const getSession = () => localStorage.getItem(SESSION_KEY) ?? "";
+export const setSession = (s: string) => localStorage.setItem(SESSION_KEY, s);
+export const clearSession = () => localStorage.removeItem(SESSION_KEY);
 
 /** Token comes from URL hash (#token=...) on first open, then localStorage. */
 export function initAuth(): void {
@@ -29,7 +34,7 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
   try {
     res = await fetch(baseUrl() + path, {
       method,
-      headers: { Authorization: `Bearer ${getToken()}`, ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
+      headers: { Authorization: `Bearer ${getToken()}`, ...(getSession() ? { "X-RAC-Session": getSession() } : {}), ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch {
@@ -50,6 +55,14 @@ const qs = (o: Record<string, string | number | undefined>) => {
 export const api = {
   health: () => req<{ ok: boolean; version: string }>("GET", "/api/health"),
   check: () => req<{ ok: true }>("POST", "/api/auth/check"),
+  authStatus: () => req<{ mfaEnabled: boolean; verified: boolean }>("GET", "/api/auth/status"),
+  mfaLogin: (code: string) => req<{ session: string; expiresAt: string }>("POST", "/api/auth/mfa/login", { code }),
+  mfaSetup: () => req<{ secret: string; uri: string; qrSvg: string }>("POST", "/api/auth/mfa/setup", {}),
+  mfaEnable: (code: string) => req<{ session: string; expiresAt: string }>("POST", "/api/auth/mfa/enable", { code }),
+  mfaDisable: (code: string) => req<{ ok: true }>("POST", "/api/auth/mfa/disable", { code }),
+  devices: () => req<{ id: string; label: string; createdAt: string; expiresAt: string; lastSeen: string; current: boolean }[]>("GET", "/api/auth/devices"),
+  revokeDevice: (id: string) => req<{ ok: true }>("DELETE", `/api/auth/devices/${encodeURIComponent(id)}`),
+  logout: () => req<{ ok: true }>("POST", "/api/auth/logout", {}),
   overview: () => req<Overview>("GET", "/api/overview"),
   agents: () => req<AgentInfo[]>("GET", "/api/agents"),
   projects: () => req<Project[]>("GET", "/api/projects"),
@@ -91,12 +104,15 @@ class Live {
   connect() {
     if (this.ws && this.ws.readyState <= 1) return;
     this.setState("connecting");
-    const url = baseUrl().replace(/^http/, "ws") + `/ws?token=${encodeURIComponent(getToken())}`;
+    const url = baseUrl().replace(/^http/, "ws") + `/ws?token=${encodeURIComponent(getToken())}` + (getSession() ? `&session=${encodeURIComponent(getSession())}` : "");
     const ws = new WebSocket(url);
     this.ws = ws;
     ws.onopen = () => { this.retry = 0; this.setState("open"); for (const p of this.subs) this.send({ type: "subscribe", ptyId: p }); };
     ws.onmessage = (e) => { const m = JSON.parse(e.data) as ServerWsMessage; for (const l of this.listeners) l(m); };
-    ws.onclose = () => { this.setState("closed"); setTimeout(() => this.connect(), Math.min(10000, 500 * 2 ** this.retry++)); };
+    ws.onclose = (e) => {
+      if (e.code === 4403 && location.pathname !== "/mfa") { location.replace("/mfa"); return; } // second factor needed
+      this.setState("closed"); setTimeout(() => this.connect(), Math.min(10000, 500 * 2 ** this.retry++));
+    };
   }
   private setState(s: WsState) { this.state = s; for (const l of this.stateListeners) l(s); }
   send(m: ClientWsMessage) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(m)); }
