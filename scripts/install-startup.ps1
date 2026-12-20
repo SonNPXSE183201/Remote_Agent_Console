@@ -7,7 +7,8 @@ $main = Join-Path $root "packages\daemon\dist\main.js"
 if (-not (Test-Path $main)) { Write-Host "Building..."; Push-Location $root; npm run build; Pop-Location }
 $log = Join-Path $env:APPDATA "RemoteAgentConsole\daemon.log"
 New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
-$action = New-ScheduledTaskAction -Execute "cmd.exe" -Argument "/c `"`"$node`" `"$main`" >> `"$log`" 2>&1`"" -WorkingDirectory $root
+# conhost --headless runs the console app without opening a terminal window.
+$action = New-ScheduledTaskAction -Execute "conhost.exe" -Argument "--headless cmd.exe /c `"`"$node`" `"$main`" >> `"$log`" 2>&1`"" -WorkingDirectory $root
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero)
 Register-ScheduledTask -TaskName "RemoteAgentConsole" -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null

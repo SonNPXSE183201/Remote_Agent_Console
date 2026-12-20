@@ -124,7 +124,7 @@ powershell -ExecutionPolicy Bypass -File D:\Remote\scripts\install-startup.ps1
 ```
 
 Script sẽ:
-- Đăng ký tác vụ **RemoteAgentConsole** chạy daemon khi bạn đăng nhập Windows, tự khởi động lại nếu lỗi.
+- Đăng ký tác vụ **RemoteAgentConsole** chạy daemon **ngầm** (không hiện cửa sổ terminal) khi bạn đăng nhập Windows, tự khởi động lại nếu lỗi.
 - Tắt **ngủ máy khi cắm sạc** (màn hình vẫn tắt bình thường) để agent làm việc khi bạn đi vắng.
 - Ghi log vào `%APPDATA%\RemoteAgentConsole\daemon.log`.
 
