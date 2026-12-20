@@ -48,6 +48,8 @@ export interface ProjectsService {
   browse(path?: string): Promise<FolderEntry[]>;
   tree(projectId: string, rel: string): Promise<FolderEntry[]>;
   file(projectId: string, rel: string): Promise<{ path: string; content: string; language: string; truncated: boolean; gitDiff?: string }>;
+  /** orchestrator wires this to the session index so Project.sessionCount/runningCount/lastActivity can be filled */
+  setStatsProvider(fn: (absPath: string) => { sessionCount: number; runningCount: number; lastActivity?: string }): void;
 }
 
 /** index/ — owned by the index worker */
