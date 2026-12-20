@@ -30,6 +30,7 @@ export interface Project {
 
 export interface FolderEntry {
   name: string;
+  /** /api/fs/browse: absolute Windows path. /api/fs/tree: project-relative POSIX path (e.g. "src/a.ts"), pass back as `path=`. */
   path: string;
   type: "drive" | "dir" | "file";
   allowed?: boolean; // for dirs: already in allow-list
@@ -167,7 +168,7 @@ export interface Overview {
 // DELETE /api/projects/:id                        -> { ok: true }
 // GET    /api/fs/browse?path=                     -> FolderEntry[] (no path => drives + home)
 // GET    /api/fs/tree?project=<id>&path=<rel>     -> FolderEntry[] (one level, read-only, inside project only)
-// GET    /api/fs/file?project=<id>&path=<rel>     -> { path, content, language, truncated, gitDiff? }
+// GET    /api/fs/file?project=<id>&path=<rel>     -> { path (relative POSIX), content, language, truncated, gitDiff? (omitted if none) }
 // GET    /api/sessions?project=<id>&agent=&status=&q=&limit=  -> SessionSummary[]
 // GET    /api/sessions/:id?before=<msgId>&limit=  -> SessionDetail
 // GET    /api/accounts                            -> Account[]

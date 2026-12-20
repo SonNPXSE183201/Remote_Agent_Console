@@ -4,3 +4,4 @@ dist/
 .env
 sandbox/*
 !sandbox/.gitkeep
+.playwright-mcp/

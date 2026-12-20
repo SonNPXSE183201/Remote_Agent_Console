@@ -1,0 +1,101 @@
+.sessions { display:flex; height:100%; background:var(--bg-primary) }
+.session-list,.session-detail,.list-content,.list-head,.conversation,.composer,.markdown { display:flex; flex-direction:column; min-height:0; min-width:0 }
+.session-list { flex:none; width:var(--list-w); border-right:1px solid var(--separator-opaque) }
+.list-head { flex:none; gap:12px; padding:16px }
+.list-head h1,.detail-toolbar h2 { font:var(--t-headline); letter-spacing:var(--ls-headline) }
+.list-head h1 button { max-width:100%; vertical-align:middle; text-align:left }
+.list-head .ui-search,.list-head .project-btn { display:none }
+.list-head .ui-segments button { white-space:nowrap; padding-inline:4px }
+.list-content { padding:0 8px; gap:8px; overflow:auto; flex:1 }
+.list-content section { flex:none }
+.session-row { display:flex; padding:12px; gap:12px; color:inherit; border-radius:var(--radius-md); font:var(--t-subhead-em) }
+.session-row[aria-current=page] { background:var(--fill-selected) }
+.session-row small { display:block; margin:3px 0 }
+.session-row time,.assistant time { color:var(--label-secondary); font:var(--t-caption1); flex:none }
+.session-detail { flex:1; container-type:inline-size; overflow:auto }
+.detail-toolbar { display:flex; gap:8px; padding:12px 24px; align-items:center; border-bottom:1px solid var(--separator-opaque); flex:none }
+.detail-toolbar header { flex:1 }
+.detail-toolbar .back,.compact-menu,.subtitle small:last-child { display:none }
+.subtitle { margin-top:4px }
+.detail-toolbar .ui-segments { flex:none }
+.detail-toolbar .ui-segments button { flex:auto; min-height:32px }
+.wide-actions { flex:none }
+.wide-actions .ui-btn { padding-inline:10px }
+.wide-actions .ui-icon-btn { padding:0 }
+.detail-loading { padding:24px }
+.session-detail>.ui-banner { margin:10px 16px; flex:none }
+.conversation { gap:16px; flex:1; overflow:auto; padding:24px 24px 16px; overflow-wrap:anywhere; overscroll-behavior:contain }
+.conversation>* { flex:none }
+.user-bubble { border-radius:var(--radius-xl); margin-left:8%; padding:10px 16px; white-space:pre-wrap; background:var(--accent-default); color:var(--label-on-accent) }
+.assistant { display:flex; gap:12px }
+.assistant header { font:var(--t-footnote-em); margin-bottom:4px }
+.assistant time { margin-left:6px }
+.markdown { gap:6px }
+.markdown p { white-space:pre-wrap }
+.markdown ul,.markdown ol { margin:0; padding-left:24px }
+.markdown p code,.markdown li code { background:var(--fill-secondary); border-radius:4px; padding:2px 4px }
+.markdown a { text-decoration:underline }
+.markdown pre,.tool pre { background:var(--bg-terminal); color:var(--label-terminal); padding:12px; overflow:auto; border-radius:var(--radius-md) }
+.tool,.diff { border:1px solid var(--separator-opaque); border-radius:var(--radius-md); overflow:hidden; font:var(--t-footnote) }
+.tool summary,.diff .row { padding:8px 12px; background:var(--fill-secondary); min-height:36px }
+.tool summary { list-style:none }
+.tool summary:focus-visible { outline-offset:-2px }
+.tool summary::-webkit-details-marker { display:none }
+.tool summary code { color:var(--label-secondary) }
+.tool[open] summary svg:first-child { transform:rotate(90deg) }
+.tool pre { border-radius:0 }
+.diff .row { font:var(--t-mono) }
+.diff pre { overflow:auto }
+.diff pre span { display:block; min-width:max-content; padding:2px 12px }
+.diff .added { color:var(--status-success); background:var(--status-success-tint) }
+.diff .removed { color:var(--status-danger); background:var(--status-danger-tint) }
+.composer-area { padding:8px 24px 24px; flex:none }
+.composer { box-shadow:var(--shadow-2); background:var(--bg-elevated); padding:12px 12px 8px; gap:8px;
+  border-radius:var(--radius-xl); border:1px solid var(--separator-opaque) }
+.composer textarea { resize:none; field-sizing:content; max-height:20dvh; min-height:22px; outline:none }
+.chip,.composer .ui-btn.plain { background:var(--fill-secondary); border-radius:var(--radius-full) }
+.chip { font:var(--t-footnote-em); min-height:32px; padding:4px 8px; display:flex; align-items:center; gap:6px }
+.composer button[type=submit] { margin-left:auto; flex:none }
+.account-option { min-height:56px; background:var(--fill-secondary); padding:12px; border-radius:var(--radius-md) }
+.account-option small { margin-left:auto }
+.detail-files { overflow:auto }
+.terminal-panel { flex:1; min-height:324px; padding:12px 16px; overflow:auto; display:flex }
+@media (min-width:1380px) { .session-list { width:340px } }
+@container (max-width:755px) {
+  .detail-toolbar { flex-direction:column; padding:8px 16px; align-items:stretch }
+  .detail-toolbar .wide-actions { display:none }
+  .compact-menu { display:inline-flex }
+  .detail-toolbar .ui-segments button { flex:1 }
+  .conversation { padding:16px; gap:12px }
+  .composer-area { padding:8px 16px 12px }
+  .approval .ui-btn { font:var(--t-footnote-em); padding-inline:8px; flex:auto }
+}
+@container (max-width:475px) {
+  .chip .ui-avatar,.chip:nth-child(2) svg:first-child { display:none }
+  .composer { padding-inline:8px }
+  .composer .row { gap:6px }
+  .chip { gap:4px; padding-inline:6px }
+  .user-bubble { margin-left:18% }
+}
+@media (pointer:coarse),(max-width:1023px) {
+  .chip,.tool summary,.detail-toolbar .ui-segments button,.list-head h1 button { min-height:var(--hit) }
+  .list-head .ui-search,.list-head .project-btn { display:flex }
+}
+@media (max-width:1023px) {
+  .list-head { gap:8px; padding-bottom:8px }
+  .list-head h1 span { display:none }
+}
+@media (max-width:743px) {
+  .sessions.has-id .session-list,.sessions:not(.has-id) .session-detail,.list-content h2,.detail-toolbar .ui-pill { display:none }
+  .session-list { width:100%; border:0 }
+  .list-content { padding-inline:16px; gap:0 }
+  .list-head h1 { font:var(--t-large-title); letter-spacing:var(--ls-large-title) }
+  .list-head header button:last-child.ui-btn { background:var(--fill-primary) }
+  .session-row { padding-block:8px }
+  .detail-toolbar .back { display:flex }
+  .detail-toolbar header .row { justify-content:center }
+  .subtitle { margin-top:0 }
+  .subtitle small:first-of-type { display:none }
+  .subtitle small:last-child { display:block }
+  .conversation { padding-top:12px }
+}

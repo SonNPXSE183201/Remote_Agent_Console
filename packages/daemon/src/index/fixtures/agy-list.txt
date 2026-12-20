@@ -1,0 +1,6 @@
+Saved conversations: 3 (total 12.0 MB)
+
+ID                                    SIZE    MODIFIED          STATUS  TITLE
+aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa  7.6 MB  2026-12-17 12:51  idle    Refactor the billing module and add…
+bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb  120 KB  2026-12-17 10:05  running Sửa lỗi hiển thị
+cccccccc-cccc-4ccc-8ccc-cccccccccccc  1.2 MB  2026-12-16 09:00  idle    

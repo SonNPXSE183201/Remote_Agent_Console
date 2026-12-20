@@ -1,4 +1,3 @@
-// OWNER: files/projects worker. Replace this stub.
-import type { Bus, DaemonConfig, ProjectsService, RegisterRoutes } from "../context.js";
-export function createProjectsService(_config: DaemonConfig, _bus: Bus): ProjectsService { throw new Error("projects: not implemented"); }
-export const registerProjectRoutes: RegisterRoutes = () => {};
+export { createProjectsService, projectId } from "./service.js";
+export { registerProjectRoutes } from "./routes.js";
+export { HttpError } from "./errors.js";

@@ -5,6 +5,7 @@ import fastifyStatic from "@fastify/static";
 import cors from "@fastify/cors";
 import { timingSafeEqual } from "node:crypto";
 import { existsSync } from "node:fs";
+import os from "node:os";
 import type { ClientWsMessage, Overview, ServerWsMessage } from "@rac/shared";
 import { API_VERSION } from "@rac/shared";
 import type { Ctx } from "./context.js";
@@ -24,7 +25,18 @@ function bearer(h?: string): string | undefined {
 }
 
 export async function buildServer(ctx: Ctx): Promise<FastifyInstance> {
-  const app = Fastify({ logger: { level: process.env.RAC_LOG ?? "info" }, bodyLimit: 2 * 1024 * 1024 });
+  const app = Fastify({
+    logger: {
+      level: process.env.RAC_LOG ?? "info",
+      // Never write the pairing token (WebSocket ?token=) to daemon.log.
+      serializers: {
+        req: (req: { method: string; url: string; ip?: string }) => ({
+          method: req.method, url: req.url.replace(/([?&]token=)[^&]*/gi, "$1<redacted>"), remoteAddress: req.ip,
+        }),
+      },
+    },
+    bodyLimit: 2 * 1024 * 1024,
+  });
   // CORS only for the Vite dev server; production web is served same-origin.
   await app.register(cors, { origin: [/^http:\/\/(localhost|127\.0\.0\.1):5173$/] });
   await app.register(websocket);
@@ -53,7 +65,7 @@ export async function buildServer(ctx: Ctx): Promise<FastifyInstance> {
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const ptys = ctx.pty.list();
     return {
-      host: { name: ctx.config.hostName, online: true, version: API_VERSION, tailscaleIp: ctx.config.host.split(",").find((h) => h.startsWith("100.")) },
+      host: { name: ctx.config.hostName, online: true, version: API_VERSION, tailscaleIp: Object.values(os.networkInterfaces()).flat().find((i) => i && i.family === "IPv4" && i.address.startsWith("100."))?.address },
       running: ptys.filter((p) => p.status === "running").length,
       needsYou: ctx.pty.approvals().length + ptys.filter((p) => p.status === "waiting").length,
       doneToday: sessions.filter((s) => !s.live && new Date(s.updatedAt) >= today).length,
@@ -101,10 +113,16 @@ export async function buildServer(ctx: Ctx): Promise<FastifyInstance> {
 
   // ---- static web app (production) ----
   if (ctx.config.webDist && existsSync(ctx.config.webDist)) {
-    await app.register(fastifyStatic, { root: ctx.config.webDist, wildcard: false });
+    // wildcard: true resolves files per request, so rebuilding the web app needs no daemon restart.
+    await app.register(fastifyStatic, {
+      root: ctx.config.webDist, wildcard: true,
+      setHeaders: (res, filePath) => {
+        res.header("Cache-Control", /[\\/]assets[\\/]/.test(filePath) ? "public, max-age=31536000, immutable" : "no-cache");
+      },
+    });
     app.setNotFoundHandler((req, reply) => {
       if (req.url.startsWith("/api/") || req.url.startsWith("/ws")) return reply.code(404).send({ error: "not found" });
-      return reply.sendFile("index.html");
+      return reply.header("Cache-Control", "no-cache").sendFile("index.html");
     });
   }
   return app;

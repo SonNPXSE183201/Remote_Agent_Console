@@ -1,0 +1,51 @@
+.ft-accounts__groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2xl) var(--space-lg); }
+.ft-accounts__group--full { grid-column: 1 / -1; }
+.ft-accounts__group { min-width: 0; }
+.ft-accounts__group-heading { display: flex; align-items: center; gap: var(--space-sm); margin-bottom: var(--space-md); }
+.ft-accounts__group-heading h2 { font: var(--t-title3); margin: 0; }
+.ft-accounts__group-heading p { font: var(--t-footnote); color: var(--label-secondary); margin: var(--space-2xs) 0 0; }
+.ft-accounts__cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr)); gap: var(--space-lg); }
+.ft-accounts__card, .ft-accounts__unavailable { padding: var(--space-lg); border-radius: var(--radius-lg); background: var(--bg-elevated); box-shadow: var(--shadow-1); min-width: 0; }
+.ft-accounts__unavailable { display: flex; align-items: center; flex-direction: column; justify-content: center; }
+.ft-accounts__unavailable .ft-empty { min-height: auto; padding: var(--space-sm); }
+.ft-accounts__card-top { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-md); }
+.ft-accounts__card-top > .ft-agent--avatar { width: 40px; height: 40px; border-radius: var(--radius-md); }
+.ft-accounts__identity { min-width: 100px; flex: 1; }
+.ft-accounts__identity h3 { font: var(--t-subhead-em); margin: 0; overflow-wrap: anywhere; }
+.ft-accounts__identity p { font: var(--t-footnote); color: var(--label-secondary); margin: var(--space-2xs) 0 0; overflow-wrap: anywhere; }
+.ft-accounts__status { display: inline-flex; padding: var(--space-2xs) var(--space-sm); border-radius: var(--radius-full); white-space: nowrap; font: var(--t-caption1-em); background: var(--fill-secondary); color: var(--label-secondary); }
+.ft-accounts__status--ready { background: var(--status-success-tint); color: var(--status-success); }
+.ft-accounts__status--quota { background: var(--status-danger-tint); color: var(--status-danger); }
+.ft-accounts__usage { margin-top: var(--space-lg); font: var(--t-footnote); }
+.ft-accounts__usage > div:first-child { display: flex; justify-content: space-between; margin-bottom: 6px; color: var(--label-secondary); }
+.ft-accounts__usage strong { color: var(--label-primary); }
+.ft-accounts__track { height: 6px; border-radius: var(--radius-full); overflow: hidden; background: var(--fill-primary); }
+.ft-accounts__track span { display: block; height: 100%; border-radius: inherit; background: var(--accent-default); }
+.ft-accounts__track--high span { background: var(--status-danger); }
+.ft-accounts__quota { font: var(--t-footnote); color: var(--status-danger); }
+.ft-accounts__actions { display: flex; align-items: center; gap: var(--space-xs); margin-top: var(--space-md); flex-wrap: wrap; }
+.ft-accounts__actions > span { flex: 1; color: var(--label-secondary); font: var(--t-caption1); }
+.ft-accounts__actions .ft-button { padding: var(--space-sm); }
+.ft-accounts__login { color: var(--accent-default); background: var(--accent-tint); }
+.ft-accounts__switch-row { display: flex; gap: var(--space-lg); align-items: center; padding: var(--space-xl); margin-top: var(--space-2xl); border-radius: var(--radius-lg); background: var(--bg-elevated); box-shadow: var(--shadow-1); }
+.ft-accounts__switch-row > div { flex: 1; }
+.ft-accounts__switch-row strong { font: var(--t-subhead-em); }
+.ft-accounts__switch-row p { margin: var(--space-xs) 0 0; font: var(--t-footnote); color: var(--label-secondary); }
+.ft-accounts__switch { flex-shrink: 0; width: 60px; height: var(--hit); border: 0; background: transparent; padding: 6px 0; position: relative; cursor: pointer; }
+.ft-accounts__switch::before { content: ''; position: absolute; inset: 6px 0; background: var(--fill-primary); border-radius: var(--radius-full); }
+.ft-accounts__switch[aria-checked=true]::before { background: var(--status-success); }
+.ft-accounts__switch span { display: block; position: relative; margin-left: 3px; width: 26px; height: 26px; border-radius: var(--radius-full); background: var(--label-on-accent); box-shadow: var(--shadow-1); }
+.ft-accounts__switch[aria-checked=true] span { margin-left: 31px; }
+.ft-dialog { width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); border: 1px solid var(--separator-default); border-radius: var(--radius-xl); padding: var(--space-2xl); background: var(--bg-elevated); color: var(--label-primary); box-shadow: var(--shadow-3); font: var(--t-subhead); }
+.ft-dialog::backdrop { background: var(--label-primary); opacity: .35; }
+.ft-dialog--wide { width: min(920px, calc(100vw - 32px)); }
+.ft-dialog > header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-lg); margin-bottom: var(--space-lg); }
+.ft-dialog h2 { margin: 0; font: var(--t-title3); }
+.ft-accounts__form { display: grid; gap: var(--space-lg); }
+.ft-accounts__form label { display: grid; gap: var(--space-sm); font: var(--t-subhead-em); }
+.ft-accounts__form select, .ft-accounts__form input { min-height: var(--hit); width: 100%; border: 1px solid var(--separator-default); background: var(--bg-primary); color: var(--label-primary); border-radius: var(--radius-sm); padding: var(--space-sm) var(--space-md); font: var(--t-subhead); }
+.ft-accounts__form p, .ft-accounts__login-help { margin: 0; font: var(--t-footnote); color: var(--label-secondary); }
+.ft-accounts__form .ft-accounts__form-error { color: var(--status-danger); }
+.ft-accounts__login-terminal { height: min(60dvh, 520px); margin-top: var(--space-lg); }
+@media (max-width: 800px) { .ft-accounts__groups { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .ft-dialog { padding: var(--space-lg); } .ft-accounts__identity p { font: var(--t-caption1); } }

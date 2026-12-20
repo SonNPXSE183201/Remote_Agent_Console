@@ -17,7 +17,7 @@ export function loadConfig(): DaemonConfig {
   let stored: Partial<DaemonConfig> = {};
   if (existsSync(file)) stored = JSON.parse(readFileSync(file, "utf8"));
   const cfg: DaemonConfig = {
-    host: process.env.RAC_HOST ?? stored.host ?? "127.0.0.1",
+    host: process.env.RAC_HOST ?? stored.host ?? "127.0.0.1,tailscale",
     port: Number(process.env.RAC_PORT ?? stored.port ?? 8787),
     token: process.env.RAC_TOKEN ?? stored.token ?? randomBytes(24).toString("base64url"),
     dataDir,

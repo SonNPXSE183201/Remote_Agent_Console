@@ -1,0 +1,32 @@
+.ft-timeline__panel { padding: var(--space-xl); border-radius: var(--radius-lg); background: var(--bg-elevated); box-shadow: var(--shadow-1); margin-bottom: var(--space-xl); min-width: 0; }
+.ft-timeline__panel h2 { font: var(--t-headline); margin: 0; }
+.ft-timeline__date { font: var(--t-footnote); color: var(--label-secondary); margin: var(--space-sm) 0 var(--space-xl); }
+.ft-timeline__scroll, .ft-timeline__graph-scroll { overflow: auto; max-width: 100%; padding: var(--space-xs); }
+.ft-timeline__chart { min-width: 660px; padding-right: var(--space-xl); }
+.ft-timeline__axis, .ft-timeline__agent-row { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: var(--space-md); }
+.ft-timeline__axis { height: 28px; font: var(--t-caption1); color: var(--label-secondary); }
+.ft-timeline__axis > div { position: relative; }
+.ft-timeline__axis > div > span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.ft-timeline__axis > div > span:first-child { transform: none; }
+.ft-timeline__agent-row { align-items: center; margin-bottom: var(--space-lg); }
+.ft-timeline__agent-label { display: flex; align-items: center; gap: var(--space-sm); font: var(--t-footnote-em); }
+.ft-timeline__track { position: relative; border-radius: var(--radius-sm); background: var(--bg-secondary); min-height: 52px; }
+.ft-timeline__gridline { position: absolute; height: 100%; border-left: 1px solid var(--separator-opaque); pointer-events: none; }
+.ft-timeline__bar { position: absolute; height: var(--hit); min-width: var(--hit); max-width: 100%; border: 0; border-radius: var(--radius-xs); background: var(--bar-color); color: var(--label-on-accent); padding: 0 var(--space-sm); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--t-caption1-em); cursor: pointer; }
+.ft-timeline__bar--claude { --bar-color: var(--agent-claude); }
+.ft-timeline__bar--codex { --bar-color: var(--agent-codex); }
+.ft-timeline__bar--agy { --bar-color: var(--agent-agy); }
+.ft-timeline__graph { display: block; min-width: 100%; overflow: visible; }
+.ft-timeline__edge { fill: none; stroke: var(--label-tertiary); stroke-width: 1.5; stroke-dasharray: 4 4; }
+.ft-timeline__arrow { fill: var(--label-tertiary); }
+.ft-timeline__node { cursor: pointer; color: var(--label-primary); }
+.ft-timeline__node rect { fill: var(--bg-elevated); stroke: var(--node-color); stroke-width: 1.5; }
+.ft-timeline__node text { fill: var(--label-primary); font: var(--t-footnote); }
+.ft-timeline__node .ft-timeline__node-agent { fill: var(--node-color); font: var(--t-subhead-em); }
+.ft-timeline__node .ft-timeline__node-status { fill: var(--label-secondary); font: var(--t-caption1); }
+.ft-timeline__node--claude { --node-color: var(--agent-claude); }
+.ft-timeline__node--codex { --node-color: var(--agent-codex); }
+.ft-timeline__node--agy { --node-color: var(--agent-agy); }
+.ft-timeline__node:focus-visible { outline: none; }
+.ft-timeline__node:focus-visible rect { stroke: var(--accent-default); stroke-width: 4; }
+@media (max-width: 600px) { .ft-timeline__panel { padding: var(--space-lg); } }

@@ -1,0 +1,15 @@
+{"timestamp":"2026-01-01T10:00:00.000Z","type":"session_meta","payload":{"id":"22222222-2222-4222-8222-222222222222","timestamp":"2026-01-01T10:00:00.000Z","cwd":"d:\\Proj\\App","originator":"codex_exec","git":{"branch":"dev"},"base_instructions":{"text":"x"}}}
+{"timestamp":"2026-01-01T10:00:00.000Z","type":"event_msg","payload":{"type":"task_started"}}
+{"timestamp":"2026-01-01T10:00:01.000Z","type":"response_item","payload":{"type":"message","role":"developer","content":[{"type":"input_text","text":"<permissions instructions> sandbox"}]}}
+{"timestamp":"2026-01-01T10:00:02.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"# AGENTS.md instructions for d:\\Proj\\App"},{"type":"input_text","text":"<environment_context>\n<cwd>d:\\Proj\\App</cwd>\n</environment_context>"}]}}
+{"timestamp":"2026-01-01T10:00:02.000Z","type":"turn_context","payload":{"cwd":"d:\\Proj\\App","model":"x"}}
+{"timestamp":"2026-01-01T10:00:03.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Thêm test cho module index"}]}}
+{"timestamp":"2026-01-01T10:00:04.000Z","type":"response_item","payload":{"type":"reasoning","summary":[],"encrypted_content":"zzz"}}
+{"timestamp":"2026-01-01T10:00:05.000Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Đang kiểm tra."}]}}
+{"timestamp":"2026-01-01T10:00:06.000Z","type":"response_item","payload":{"type":"function_call","name":"shell","call_id":"c1","arguments":"{\"command\":[\"bash\",\"-lc\",\"ls src\"],\"workdir\":\"d:\\\\Proj\\\\App\"}"}}
+{"timestamp":"2026-01-01T10:00:07.000Z","type":"response_item","payload":{"type":"function_call_output","call_id":"c1","output":"{\"output\":\"index.ts\\n\",\"metadata\":{\"exit_code\":0}}"}}
+{"timestamp":"2026-01-01T10:00:08.000Z","type":"response_item","payload":{"type":"custom_tool_call","name":"apply_patch","call_id":"c2","input":"*** Begin Patch\n*** Update File: src/index.ts\n@@\n-old line\n+new line\n*** Add File: src/new.ts\n+export {};\n*** End Patch"}}
+{"timestamp":"2026-01-01T10:00:09.000Z","type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"c2","output":[{"type":"input_text","text":"Success. Updated the following files"}]}}
+{"timestamp":"2026-01-01T10:00:10.000Z","type":"response_item","payload":{"type":"function_call","name":"shell","call_id":"c3","arguments":"{\"command\":[\"bash\",\"-lc\",\"false\"]}"}}
+{"timestamp":"2026-01-01T10:00:11.000Z","type":"response_item","payload":{"type":"function_call_output","call_id":"c3","output":"{\"output\":\"boom\",\"metadata\":{\"exit_code\":2}}"}}
+{"timestamp":"2026-01-01T10:00:12.000Z","type":"event_msg","payload":{"type":"token_count","info":{}}}

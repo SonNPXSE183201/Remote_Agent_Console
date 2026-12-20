@@ -1,0 +1,5 @@
+body { margin: 0; font: var(--t-subhead); background: var(--bg-secondary); overflow: hidden; }
+#root { display: flex; flex-direction: column; height: 100dvh; }
+.ft-preview-nav { display: flex; flex-shrink: 0; align-items: center; gap: var(--space-sm); padding: var(--space-sm) var(--space-lg); overflow: auto; border-bottom: 1px solid var(--separator-opaque); background: var(--bg-primary); }
+.ft-preview-nav a { display: flex; align-items: center; min-height: var(--hit); white-space: nowrap; padding: 0 var(--space-md); color: var(--accent-default); text-decoration: none; }
+.ft-preview-content { flex: 1; min-height: 0; overflow: auto; }

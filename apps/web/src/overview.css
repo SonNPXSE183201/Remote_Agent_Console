@@ -1,0 +1,53 @@
+.overview { background:var(--bg-secondary); padding:28px 32px; min-height:100%; display:flex; flex-direction:column; gap:24px }
+.overview header p { color:var(--label-secondary); font:var(--t-subhead); margin-top:4px }
+.overview header .ui-icon-btn,.overview-compact,.recent { display:none }
+.stats,.overview-columns,.project-cards { display:grid; gap:16px; grid-template-columns:repeat(4,minmax(0,1fr)) }
+.stats>div,.project-card,.quota-card,.recent>div,.attention>.session-row { background:var(--bg-tertiary); border-radius:var(--radius-lg); box-shadow:var(--shadow-1); min-width:0 }
+.stats>div { padding:20px }
+.stats h3,.new-dialog h3 { font:var(--t-footnote-em); color:var(--label-secondary) }
+.stats b { display:block; font:var(--t-large-title); color:var(--tone); margin:4px 0 }
+.stats small { display:block }
+.overview-columns { grid-template-columns:minmax(0,1fr) minmax(324px,30%); align-items:start }
+.overview-columns section { display:flex; flex-direction:column; gap:16px; min-width:0 }
+.overview-columns .recent { display:none }
+.project-cards { grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr)) }
+.project-card,.quota-card,.approval { display:flex; flex-direction:column; padding:16px; gap:16px; min-width:0 }
+.project-card { padding:20px 12px; min-height:168px }
+.project-card button.grow { font:var(--t-headline) }
+.project-card button small { display:block; font:var(--t-caption1) }
+.project-card .badges { display:flex; flex-wrap:wrap; gap:8px }
+.badges .row { gap:5px }
+.project-card>a,.project-card>button { margin-top:auto; padding-top:16px; border-top:1px solid var(--separator-opaque); color:inherit; font:var(--t-footnote) }
+.project-card a small { flex:none }
+.quota-card { background:var(--status-danger-tint); overflow-wrap:anywhere }
+.quota-card p { color:var(--label-secondary); font:var(--t-footnote) }
+.quota-card .ui-btn { align-self:end }
+.approval { background:var(--status-warning-tint); border:1px solid var(--status-warning); border-radius:var(--radius-lg); gap:12px }
+.approval h3 svg { color:var(--status-warning) }
+.approval pre { padding:8px 12px; background:var(--bg-terminal); color:var(--label-terminal); border-radius:var(--radius-sm); white-space:pre-wrap; overflow-wrap:anywhere }
+.approval .actions { gap:8px }
+.attention .approval .ui-btn { flex:auto; padding-inline:6px; font:var(--t-footnote-em) }
+@media (max-width:1023px) {
+  .overview { padding:20px 16px; gap:12px }
+  .overview-compact { display:flex; flex-direction:column; gap:8px }
+  .overview-compact small { display:block }
+  .overview header p { display:none }
+  .stats>div { padding:12px }
+  .stats,.overview-columns,.project-cards { gap:10px }
+}
+@media (max-width:743px) {
+  .overview header .ui-btn,.stats small { display:none }
+  .overview header .ui-icon-btn { display:flex }
+  .overview { gap:8px; padding-top:14px }
+  .overview-columns { display:flex; flex-direction:column; align-items:stretch }
+  .overview-columns section { gap:10px }
+  .overview-columns .project-area { order:3 }
+  .overview-columns .recent { display:flex; order:2 }
+  .stats { grid-template-columns:1fr 1fr; gap:8px }
+  .stats>div { padding:10px 12px }
+  .stats b { font:var(--t-title1); margin:0 }
+  .approval .ui-btn { flex:auto; padding-inline:8px; font:var(--t-footnote-em) }
+  .approval .actions:has(> :nth-child(3)) { display:grid; grid-template-columns:1fr 1fr }
+  .approval .actions .filled { grid-column:1/-1 }
+  .project-card button,.project-card>a { min-height:var(--hit) }
+}

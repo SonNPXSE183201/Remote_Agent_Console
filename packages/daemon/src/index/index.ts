@@ -1,4 +1,3 @@
-// OWNER: session-index worker. Replace this stub.
-import type { Bus, DaemonConfig, RegisterRoutes, SessionIndexService } from "../context.js";
-export function createSessionIndex(_config: DaemonConfig, _bus: Bus): SessionIndexService { throw new Error("index: not implemented"); }
-export const registerSessionRoutes: RegisterRoutes = () => {};
+// OWNER: session-index worker. Unified, read-only session index over Claude Code / Codex / agy.
+export { createSessionIndex, SessionIndex, type IndexOptions } from "./service.js";
+export { registerSessionRoutes } from "./routes.js";
