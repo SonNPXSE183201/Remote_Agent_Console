@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useState } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { api, baseUrl, getToken, setToken, clearToken } from './api/client'
+import { api, ApiError, baseUrl, getToken, setToken, clearToken } from './api/client'
 import { AppProvider, useAction, useApi, useApp, useDialogs } from './state/index'
 import { AgentAvatar, agentNames, Banner, Button, Icon, IconButton, SearchField, Skeleton, type IconName } from './ui'
 import { AccountsPage, BoardPage, FilesPage, TimelinePage } from './routes'
@@ -37,7 +37,11 @@ function Connect() {
         void run(async()=>{
           localStorage.setItem('rac.base',address.origin)
           setToken(token.trim())
-          try { await api.check() } catch(err) { clearToken();throw err }
+          try { await api.check() } catch(err) {
+            // Pairing code is right but MFA is on: keep it and ask for the Authenticator code.
+            if(err instanceof ApiError&&err.status===401&&err.message==='mfa_required'){location.replace('/mfa');return}
+            clearToken();throw err
+          }
           location.replace('/')
         })
       }}>
