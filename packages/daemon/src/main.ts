@@ -26,14 +26,18 @@ async function main() {
   await index.start();
   wireProjectStats(ctx);
   const app = await buildServer(ctx);
-  const hosts = resolveHosts(config.host);
+  const specs = config.host.split(",").map((x) => x.trim()).filter(Boolean);
+  const hosts = specs.filter((h) => h !== "tailscale");
+  if (!hosts.length) hosts.push("127.0.0.1");
   await app.listen({ host: hosts[0], port: config.port });
   // Fastify listens once; extra addresses (e.g. the Tailscale IP) share the same handler.
-  for (const host of hosts.slice(1)) {
+  const listenExtra = (host: string) => new Promise<http.Server>((ok, fail) => {
     const extra = http.createServer((req, res) => app.routing(req, res));
     extra.on("upgrade", (req, sock, head) => app.server.emit("upgrade", req, sock, head));
-    await new Promise<void>((ok, fail) => extra.once("error", fail).listen(config.port, host, ok));
-  }
+    extra.once("error", fail).listen(config.port, host, () => ok(extra));
+  });
+  for (const host of hosts.slice(1)) await listenExtra(host);
+  if (specs.includes("tailscale")) watchTailscale(listenExtra, config.port);
   const first = hosts[0];
   // The pairing link carries the token: show it only on an interactive terminal, never in daemon.log.
   const link = process.stdout.isTTY ? `${'#'}token=${config.token}` : "  (pairing code: %APPDATA%\\RemoteAgentConsole\\config.json → token)";
@@ -61,16 +65,38 @@ function wireProjectStats(ctx: Ctx) {
   });
 }
 
-/** "tailscale" expands to this machine's 100.x address if Tailscale is up. */
-function resolveHosts(spec: string): string[] {
-  const out: string[] = [];
-  for (const h of spec.split(",").map((x) => x.trim()).filter(Boolean)) {
-    if (h === "tailscale") {
-      const ts = Object.values(os.networkInterfaces()).flat().find((i) => i && i.family === "IPv4" && i.address.startsWith("100."));
-      if (ts) out.push(ts!.address); else console.warn("Tailscale address not found; skipping");
-    } else out.push(h);
-  }
-  return out.length ? out : ["127.0.0.1"];
+/** This machine's Tailscale (100.64.0.0/10) IPv4 address, if Tailscale is connected. */
+function tailscaleIp(): string | undefined {
+  return Object.values(os.networkInterfaces()).flat().find((i) => {
+    if (!i || i.family !== "IPv4") return false;
+    const [a, b] = i.address.split(".").map(Number);
+    return a === 100 && b >= 64 && b <= 127;
+  })?.address;
+}
+
+/**
+ * Tailscale often connects after the daemon starts (at logon) and its address can change,
+ * so bind it when it appears and rebind when it changes, checking every 15 s.
+ */
+function watchTailscale(listen: (host: string) => Promise<http.Server>, port: number) {
+  let bound: { ip: string; server: http.Server } | undefined;
+  let busy = false;
+  const check = async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      const ip = tailscaleIp();
+      if (ip === bound?.ip) return;
+      if (bound) { bound.server.close(); console.log(`Tailscale address ${bound.ip} gone`); bound = undefined; }
+      if (!ip) { console.warn("Tailscale address not found; waiting for Tailscale to connect"); return; }
+      bound = { ip, server: await listen(ip) };
+      console.log(`Listening on Tailscale: http://${ip}:${port}/`);
+    } catch (e) {
+      console.warn(`Tailscale bind failed: ${(e as Error).message}; retrying`);
+    } finally { busy = false; }
+  };
+  void check();
+  setInterval(check, 15_000).unref();
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

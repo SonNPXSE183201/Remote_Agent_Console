@@ -84,13 +84,15 @@ Chép mã ghép đôi vào clipboard (không in ra màn hình):
 Tailscale tạo mạng riêng mã hoá giữa các thiết bị của bạn — không cần mở port router, không lộ máy ra Internet.
 
 1. **Máy tính:** cài Tailscale (`winget install Tailscale.Tailscale` hoặc tải từ tailscale.com) và đăng nhập.
+   - **Quan trọng:** bấm biểu tượng Tailscale ở khay hệ thống (góc phải thanh taskbar) → **Preferences** / **Settings** → bật **Run unattended**. Nếu không bật, Tailscale trên Windows chỉ kết nối khi app khay đang chạy; tắt app hoặc khởi động lại máy là điện thoại thấy PC **ngoại tuyến**.
+   - Nên vào https://login.tailscale.com/admin/machines → **…** cạnh máy tính → **Disable key expiry** để máy không bị rớt mạng sau ~180 ngày.
 2. **Điện thoại / laptop:** cài app Tailscale, đăng nhập **cùng tài khoản**, bật kết nối.
 3. Xem địa chỉ Tailscale của máy tính:
    ```powershell
    & "C:\Program Files\Tailscale\tailscale.exe" ip -4
    ```
    Ví dụ: `100.101.102.103`.
-4. **Khởi động lại daemon.** Mặc định daemon nghe ở `127.0.0.1` **và** địa chỉ Tailscale (`host: "127.0.0.1,tailscale"` trong config).
+4. Mặc định daemon nghe ở `127.0.0.1` **và** địa chỉ Tailscale (`host: "127.0.0.1,tailscale"` trong config). Nếu Tailscale kết nối sau daemon (thường gặp khi mới mở máy) hoặc đổi địa chỉ, daemon tự nhận trong vòng 15 giây — không cần khởi động lại.
 5. Trên điện thoại mở `http://100.101.102.103:8787/connect`, nhập mã ghép đôi.
 
 > Mẹo: trên iPhone/Android, chọn **Thêm vào Màn hình chính** để mở app như ứng dụng thật.
@@ -264,6 +266,7 @@ Sửa config xong cần khởi động lại daemon.
 
 | Hiện tượng | Cách xử lý |
 |---|---|
+| Điện thoại báo PC **ngoại tuyến** | Trên máy tính chạy `& "C:\Program Files\Tailscale\tailscale.exe" status`. Nếu thấy `Tailscale is starting` / `NoState` thì app Tailscale ở khay chưa chạy: mở Tailscale từ menu Start, rồi bật **Run unattended** (mục 4) để không bị lại |
 | Điện thoại không vào được | Kiểm tra Tailscale đang bật trên cả hai máy; `tailscale ip -4` đúng địa chỉ; đã chạy script tường lửa (mục 5); daemon đang chạy |
 | Trang báo "Mã ghép đôi không hợp lệ" | Chép lại mã từ `config.json` (mục 3). Nếu vừa xoá token, mọi thiết bị phải ghép lại |
 | Hỏi mã 6 số liên tục / mã sai | Kiểm tra giờ trên điện thoại và máy tính đúng (tự động). Đợi mã mới, không dùng lại mã cũ. Bị khoá thì chờ 5 phút |
