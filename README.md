@@ -1,96 +1,92 @@
-# Remote Agent Console
+<p align="center">
+  <img src="apps/web/public/app-icon.svg" width="96" height="96" alt="Remote Agent Console">
+</p>
 
-Use Claude Code, Codex and Antigravity (`agy`) on your home Windows PC from anywhere, through a web app (mobile coming later). You get the same experience as sitting at the machine: assign tasks, follow the chat, open the real terminal, approve commands, view project files, switch folders, and switch accounts when you run out of quota while continuing the same session.
+<h1 align="center">Remote Agent Console</h1>
 
-The app drives the **real interactive CLIs** with the accounts you are already logged into, so usage is billed to your normal subscriptions. It does not use a paid API.
+<p align="center">
+  Điều khiển <b>Claude Code</b>, <b>Codex</b> và <b>Antigravity (agy)</b> trên máy tính Windows ở nhà — từ trình duyệt trên điện thoại hoặc laptop, ở bất cứ đâu.
+</p>
 
-## Architecture
+---
+
+## Đây là gì?
+
+Remote Agent Console là một **daemon** chạy trên máy tính ở nhà và một **web app** để bạn làm việc với các AI CLI như đang ngồi trước máy:
+
+- **Giao việc** cho Claude / Codex / Agy, theo dõi chat, trả lời và tiếp tục phiên cũ.
+- **Terminal thật** của từng agent (xterm.js), gõ phím, duyệt lệnh cần phê duyệt.
+- **Lịch sử phiên hợp nhất** của cả 3 CLI: theo dự án, bảng việc, dòng thời gian, và thấy được khi Claude **giao việc cho Codex**.
+- **Xem file dự án** (chỉ đọc) kèm trạng thái git.
+- **Chuyển dự án / thư mục** ngay trong app.
+- **Nhiều tài khoản** cho mỗi agent, xem hạn mức, đổi tài khoản khi hết hạn mức mà **vẫn giữ phiên**.
+- **Agent vẫn chạy khi bạn tắt trình duyệt** — mở lại là thấy kết quả.
+
+App điều khiển **CLI thật** bằng tài khoản bạn đã đăng nhập sẵn, nên dùng gói thuê bao (Claude Team/Pro, ChatGPT/Codex, Google AI Pro) — **không cần API trả phí**.
+
+## Kiến trúc
 
 ```
-Phone / laptop browser ──Tailscale (WireGuard)──▶ Home PC
-                                                   daemon (Node) :8787
-                                                   ├─ PTY: claude / codex / agy (keep running when you disconnect)
-                                                   ├─ Session index: ~/.claude, ~/.codex, agy
-                                                   ├─ Projects & files (read-only, folder allow-list only)
-                                                   └─ Accounts: separate profiles, shared session history
+Điện thoại / laptop ──Tailscale (WireGuard, mã hoá)──▶ Máy tính ở nhà (Windows)
+  trình duyệt                                          daemon Node.js :8787
+                                                       ├─ PTY: claude / codex / agy (chạy tiếp khi bạn ngắt kết nối)
+                                                       ├─ Chỉ mục phiên: ~/.claude, ~/.codex, agy
+                                                       ├─ Dự án & file (chỉ đọc, chỉ thư mục được cho phép)
+                                                       ├─ Tài khoản: hồ sơ riêng, lịch sử phiên dùng chung
+                                                       └─ Bảo mật: mã ghép đôi + MFA (Microsoft Authenticator)
 ```
 
-| Folder | Contents |
+| Thư mục | Nội dung |
 |---|---|
-| `packages/shared` | API contract (types, REST/WS) |
+| `packages/shared` | Hợp đồng API (kiểu dữ liệu REST / WebSocket) |
 | `packages/daemon` | Daemon: Fastify + WebSocket + node-pty |
-| `apps/web` | Web app: React + Vite + xterm.js, Apple HIG UI from Figma |
-| `docs/` | Team rules and per-module briefs |
+| `apps/web` | Web app: React 19 + Vite + xterm.js, giao diện theo Apple HIG |
+| `scripts/` | Cài tự khởi động, tường lửa, smoke test |
+| `docs/` | Hướng dẫn chi tiết và tài liệu phát triển |
 
-## Install on the home PC
+## Bắt đầu nhanh
 
-Requirements: Node ≥ 22, git, and the CLIs you use (`claude`, `codex`, `agy`), already logged in. Only the agents you use need to be logged in.
+Yêu cầu: **Windows 10/11**, **Node.js ≥ 22**, **git**, và ít nhất một CLI đã đăng nhập (`claude`, `codex` hoặc `agy`).
 
 ```powershell
-cd D:\Remote
+git clone https://github.com/SonNPXSE183201/Remote_Agent_Console.git
+cd Remote_Agent_Console
 npm install
 npm run build
-npm start              # prints a link like: http://127.0.0.1:8787/#token=...
+npm start
 ```
 
-Open that link on the PC to try it. The token is saved in the browser.
+Terminal in ra link `http://127.0.0.1:8787/#token=...` — mở link đó trên máy tính là dùng được.
 
-### Remote access with Tailscale
+Để dùng từ điện thoại, cài **Tailscale**, chạy **tự khởi động** và bật **MFA**: xem **[Hướng dẫn chi tiết](docs/HUONG_DAN.md)**.
 
-1. Install Tailscale on the PC (https://tailscale.com/download/windows) and log in.
-2. Install Tailscale on your phone/laptop with the **same account**.
-3. Restart the daemon. By default it listens on `127.0.0.1` **and** the PC's Tailscale address (`100.x.y.z`). It never exposes a port to the Internet.
-4. On your phone, open `http://100.x.y.z:8787/#token=<token>`. The token is in `%APPDATA%\RemoteAgentConsole\config.json`.
+## Tài liệu
 
-### Start with Windows and stay awake
+- 📘 **[Hướng dẫn cài đặt & sử dụng](docs/HUONG_DAN.md)** — từng bước từ cài đặt đến dùng trên điện thoại, bảo mật, xử lý sự cố.
+- 🛠️ [Phát triển](docs/HUONG_DAN.md#13-phát-triển) — chạy dev, test, cấu trúc mã.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\install-startup.ps1
-```
+## Lệnh thường dùng
 
-This registers a scheduled task that starts the daemon at logon and turns off sleep while the PC is plugged in. To undo: `scripts\uninstall-startup.ps1`.
-
-## Configuration
-
-`%APPDATA%\RemoteAgentConsole\config.json`:
-
-| Key | Meaning |
+| Việc | Lệnh |
 |---|---|
-| `host` | Listen addresses, comma-separated. `tailscale` = the Tailscale address. Default `127.0.0.1,tailscale` |
-| `port` | Default `8787` |
-| `token` | Access token. Delete it and restart to issue a new one (revokes old devices) |
-| `allowedRoots` | Folders agents may work in. Managed from the app with "Mở thư mục khác…" |
+| Build | `npm run build` |
+| Chạy daemon | `npm start` |
+| Cài tự chạy khi mở máy | `powershell -ExecutionPolicy Bypass -File scripts\install-startup.ps1` |
+| Tắt MFA khi mất điện thoại | `npm run mfa:reset` |
+| Test | `npm test` |
 
-Extra accounts (e.g. Claude Personal next to Claude Work) live in `%APPDATA%\RemoteAgentConsole\profiles`. They share session history through junctions, so `--resume` works after you switch accounts.
+## Bảo mật (tóm tắt)
 
-## Development
+- Mọi request cần **mã ghép đôi**; khi bật MFA cần thêm **mã 6 số** từ Microsoft Authenticator.
+- Daemon chỉ nghe ở `127.0.0.1` và địa chỉ **Tailscale** — không bao giờ mở ra Internet.
+- File dự án **chỉ đọc**, chặn `..`, symlink và junction thoát khỏi thư mục.
+- Không gửi `auth.json`, token hay mật khẩu của CLI về trình duyệt; email được che.
 
-```powershell
-npm run dev:daemon     # daemon :8787 (tsx watch)
-npm run dev:web        # Vite :5173, calls the daemon on :8787
-npm test               # vitest across the whole monorepo
-npm run typecheck
-```
+Chi tiết: [Hướng dẫn › Bảo mật](docs/HUONG_DAN.md#9-bảo-mật).
 
-## Security
+## Giới hạn hiện tại
 
-- Every request needs the token. The WebSocket also checks the token.
-- Listens only on localhost and Tailscale, never `0.0.0.0`.
-- Agents only work in allow-listed folders. The file viewer is read-only and blocks `..`, symlinks and junctions that escape the folder.
-- Secrets (auth.json, credentials) are never sent to the client. Emails are masked.
-
-## Two-factor sign-in (MFA)
-
-Accounts page → **Security · Two-factor** → **Enable MFA**: scan the QR code with Microsoft Authenticator (or any TOTP app) and enter the 6-digit code.
-Once enabled, a new browser needs the pairing code **and** a current 6-digit code; it is then trusted for 30 days.
-Trusted devices can be signed out from the same panel. Codes work once, and 5 wrong codes lock sign-in for 5 minutes.
-
-Lost the phone? On the home PC run `npm run mfa:reset` and restart the daemon: MFA turns off and every trusted device is forgotten.
-
-## Tailscale firewall rule
-
-So that the phone can reach the daemon over Tailscale only, run once in an **administrator** PowerShell:
-
-```powershell
-New-NetFirewallRule -DisplayName "Remote Agent Console (Tailscale)" -Direction Inbound -Protocol TCP -LocalPort 8787 -RemoteAddress 100.64.0.0/10 -Action Allow
-```
+- Chỉ hỗ trợ máy chủ **Windows**.
+- Chat của **Agy** chỉ hiện tiêu đề (lịch sử Agy ở định dạng nhị phân) — xem nội dung ở tab Terminal.
+- Hạn mức **Claude** hiện "Chưa rõ" (Claude Code không lưu phần trăm hạn mức trên máy).
+- Ứng dụng Android / iOS sẽ làm sau; hiện dùng web trên trình duyệt điện thoại.
