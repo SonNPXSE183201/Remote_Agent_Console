@@ -35,7 +35,9 @@ async function main() {
     await new Promise<void>((ok, fail) => extra.once("error", fail).listen(config.port, host, ok));
   }
   const first = hosts[0];
-  console.log(`\nRemote Agent Console daemon\n  Open: http://${first}:${config.port}/#token=${config.token}\n  Data: ${config.dataDir}\n`);
+  // The pairing link carries the token: show it only on an interactive terminal, never in daemon.log.
+  const link = process.stdout.isTTY ? `${'#'}token=${config.token}` : "  (pairing code: %APPDATA%\\RemoteAgentConsole\\config.json → token)";
+  console.log(`\nRemote Agent Console daemon\n  Open: http://${first}:${config.port}/${process.stdout.isTTY ? link : ""}${process.stdout.isTTY ? "" : "\n" + link}\n  Data: ${config.dataDir}\n`);
   const shutdown = async () => { await (index as { stop?: () => Promise<void> | void }).stop?.(); for (const p of pty.list()) await pty.stop(p.ptyId).catch(() => {}); await app.close(); process.exit(0); };
   process.on("SIGINT", shutdown); process.on("SIGTERM", shutdown);
 }
