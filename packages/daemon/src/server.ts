@@ -1,0 +1,111 @@
+// OWNER: orchestrator. HTTP server, auth, WebSocket hub, overview, static web.
+import Fastify, { type FastifyInstance } from "fastify";
+import websocket from "@fastify/websocket";
+import fastifyStatic from "@fastify/static";
+import cors from "@fastify/cors";
+import { timingSafeEqual } from "node:crypto";
+import { existsSync } from "node:fs";
+import type { ClientWsMessage, Overview, ServerWsMessage } from "@rac/shared";
+import { API_VERSION } from "@rac/shared";
+import type { Ctx } from "./context.js";
+import { registerAccountRoutes } from "./accounts/index.js";
+import { registerProjectRoutes } from "./projects/index.js";
+import { registerSessionRoutes } from "./index/index.js";
+import { registerPtyRoutes } from "./pty/index.js";
+
+export function tokenOk(expected: string, given: string | undefined): boolean {
+  if (!given) return false;
+  const a = Buffer.from(expected), b = Buffer.from(given);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function bearer(h?: string): string | undefined {
+  return h?.startsWith("Bearer ") ? h.slice(7) : undefined;
+}
+
+export async function buildServer(ctx: Ctx): Promise<FastifyInstance> {
+  const app = Fastify({ logger: { level: process.env.RAC_LOG ?? "info" }, bodyLimit: 2 * 1024 * 1024 });
+  // CORS only for the Vite dev server; production web is served same-origin.
+  await app.register(cors, { origin: [/^http:\/\/(localhost|127\.0\.0\.1):5173$/] });
+  await app.register(websocket);
+
+  // ---- auth for every /api route except health ----
+  app.addHook("onRequest", async (req, reply) => {
+    if (!req.url.startsWith("/api/") || req.url.startsWith("/api/health")) return;
+    if (!tokenOk(ctx.config.token, bearer(req.headers.authorization))) {
+      return reply.code(401).send({ error: "unauthorized" });
+    }
+  });
+
+  app.setErrorHandler((err: Error & { statusCode?: number }, _req, reply) => {
+    const code = err.statusCode && err.statusCode >= 400 ? err.statusCode : 500;
+    if (code >= 500) app.log.error(err);
+    reply.code(code).send({ error: err.message });
+  });
+
+  app.get("/api/health", async () => ({ ok: true, version: API_VERSION }));
+  app.post("/api/auth/check", async () => ({ ok: true }));
+
+  app.get("/api/overview", async (): Promise<Overview> => {
+    const [agents, accounts, sessions] = await Promise.all([
+      ctx.accounts.agents(), ctx.accounts.list(), ctx.index.list({ limit: 500 }),
+    ]);
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const ptys = ctx.pty.list();
+    return {
+      host: { name: ctx.config.hostName, online: true, version: API_VERSION, tailscaleIp: ctx.config.host.split(",").find((h) => h.startsWith("100.")) },
+      running: ptys.filter((p) => p.status === "running").length,
+      needsYou: ctx.pty.approvals().length + ptys.filter((p) => p.status === "waiting").length,
+      doneToday: sessions.filter((s) => !s.live && new Date(s.updatedAt) >= today).length,
+      lowQuota: accounts.filter((a) => a.quotaExhausted || (a.usagePct ?? 0) >= 85),
+      agents,
+    };
+  });
+
+  await registerAccountRoutes(app, ctx);
+  await registerProjectRoutes(app, ctx);
+  await registerSessionRoutes(app, ctx);
+  await registerPtyRoutes(app, ctx);
+
+  // ---- WebSocket hub ----
+  app.get("/ws", { websocket: true }, (socket, req) => {
+    const q = req.query as { token?: string };
+    if (!tokenOk(ctx.config.token, q.token)) { socket.close(4401, "unauthorized"); return; }
+    const subs = new Map<string, () => void>();
+    const send = (m: ServerWsMessage) => { if (socket.readyState === 1) socket.send(JSON.stringify(m)); };
+    const offBroadcast = ctx.bus.onBroadcast((m) => {
+      if (m.type === "output") { if (subs.has(m.ptyId)) send(m); return; }
+      send(m);
+    });
+    socket.on("message", (raw: Buffer) => {
+      let msg: ClientWsMessage;
+      try { msg = JSON.parse(raw.toString()); } catch { return send({ type: "error", message: "bad json" }); }
+      try {
+        switch (msg.type) {
+          case "subscribe": {
+            if (!ctx.pty.get(msg.ptyId)) return send({ type: "error", message: "unknown pty" });
+            subs.set(msg.ptyId, () => {});
+            const sb = ctx.pty.scrollback(msg.ptyId);
+            if (sb) send({ type: "output", ptyId: msg.ptyId, data: sb });
+            break;
+          }
+          case "unsubscribe": subs.delete(msg.ptyId); break;
+          case "input": ctx.pty.write(msg.ptyId, msg.data); break;
+          case "resize": ctx.pty.resize(msg.ptyId, msg.cols, msg.rows); break;
+          case "ping": send({ type: "pong" }); break;
+        }
+      } catch (e) { send({ type: "error", message: (e as Error).message }); }
+    });
+    socket.on("close", () => { offBroadcast(); subs.clear(); });
+  });
+
+  // ---- static web app (production) ----
+  if (ctx.config.webDist && existsSync(ctx.config.webDist)) {
+    await app.register(fastifyStatic, { root: ctx.config.webDist, wildcard: false });
+    app.setNotFoundHandler((req, reply) => {
+      if (req.url.startsWith("/api/") || req.url.startsWith("/ws")) return reply.code(404).send({ error: "not found" });
+      return reply.sendFile("index.html");
+    });
+  }
+  return app;
+}
