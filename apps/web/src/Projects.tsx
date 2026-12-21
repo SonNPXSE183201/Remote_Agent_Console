@@ -2,9 +2,10 @@ import { useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import type { Account, AgentKind, Project, PtyInfo } from '@rac/shared'
 import { api } from './api/client'
+import { ModelPicker } from './sessions/ModelPicker'
 import { useAction, useApi } from './state/api'
 import { accountReady, folderName, sessionUrl, useApp } from './state/store'
-import { AgentAvatar, agentNames, Banner, Button, Dialog, EmptyState, Icon, Popover, SearchField, SegmentedControl, Skeleton } from './ui'
+import { AgentAvatar, agentNames, Banner, Button, Dialog, EmptyState, Icon, Popover, SearchField, SegmentedControl, Select, Skeleton } from './ui'
 
 import { Context, useDialogs, type Mode } from './state/dialogs'
 
@@ -12,7 +13,7 @@ export function ProjectButton({value,onPick}:{value?:Project; onPick?:()=>void})
   const {project}=useApp()
   const {switcher}=useDialogs()
   const p=onPick?value:project
-  return <button className="project-btn" aria-haspopup="dialog" title={p?.path??'Tất cả dự án'}
+  return <button type="button" className="project-btn" aria-haspopup="dialog" title={p?.path??'Tất cả dự án'}
     onClick={e=>onPick?onPick():switcher(e.currentTarget)}>
     <span className="folder-icon"><Icon name="folder"/></span>
     <span className="truncate grow">{p?.name??(onPick?'Chọn thư mục':'Tất cả dự án')}
@@ -57,16 +58,17 @@ function Switcher({anchor,select,close,required}:{anchor?:HTMLElement|null;selec
     <div onKeyDown={e=>{
       const buttons=Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('.picker-rows button'))
       const i=buttons.indexOf(e.target as HTMLButtonElement)
-      if(e.key==='Enter'&&i===-1){buttons[0]?.click();return}
+      if(e.nativeEvent.isComposing)return
+      if(e.key==='Enter'&&i===-1){e.preventDefault();buttons[0]?.click();return}
       if(!['ArrowDown','ArrowUp'].includes(e.key)) return
       e.preventDefault()
       const next=e.key==='ArrowDown'?i+1:i<=0?buttons.length-1:i-1
       buttons[next%buttons.length]?.focus()
     }}>
-    <SearchField autoFocus value={q} onChange={setQ} placeholder="Tìm dự án hoặc đường dẫn…"/>
+    <SearchField autoFocus={window.innerWidth>=744} value={q} onChange={setQ} placeholder="Tìm dự án…"/>
     <div className="picker-rows">
       {!required&&!q&&<button className="row" aria-pressed={!project} onClick={()=>select()}><Icon name="folder"/>
-        <span>Tất cả dự án<small>Hiển thị session từ mọi dự án</small></span></button>}
+        <span>Tất cả dự án<small>Xem mọi phiên</small></span></button>}
       <h3 className="caption">{q?'Kết quả':'Gần đây'}</h3>
       {items.map(p=><button key={p.id} className="row" aria-pressed={p.id===project?.id} onClick={()=>select(p)}>
         <Icon name="folder"/><span className="grow truncate">{p.name}<small className="truncate">{p.path}</small>
@@ -76,8 +78,8 @@ function Switcher({anchor,select,close,required}:{anchor?:HTMLElement|null;selec
       {!items.length&&<EmptyState title="Không tìm thấy dự án"/>}
     </div>
     </div>
-    <Button variant="tinted" icon="folder" onClick={()=>setBrowse(true)}>Mở thư mục khác trên Home PC…</Button>
-    <small className="picker-hint">⌘K / Ctrl+K để mở nhanh · ↑ ↓ chọn · ↵ chuyển dự án</small>
+    <Button variant="tinted" icon="folder" onClick={()=>setBrowse(true)}>Mở thư mục khác…</Button>
+    <small className="picker-hint">Ctrl+K · ↑ ↓ chọn · ↵ mở</small>
   </Popover>
 }
 
@@ -91,11 +93,12 @@ function NewSession({initial,agent,close}:{initial?:Project; agent?:AgentKind;cl
   const ready=(a:Account)=>accountReady(a)&&overview?.agents.find(x=>x.agent===a.agent)?.installed!==false
   const [id,setId]=useState(()=>(accounts.find(a=>a.agent===agent&&ready(a))??accounts.find(ready))?.id)
   const selected=accounts.find(a=>a.id===id&&ready(a))
+  const [model,setModel]=useState('')
   const {run,pending,error}=useAction()
   function submit() {
     if(!selected||!folder||offline)return
     void run(async()=>{
-      const pty=await api.startPty({agent:selected.agent,projectPath:folder.path,accountId:selected.id,prompt:task.trim()||undefined})
+      const pty=await api.startPty({agent:selected.agent,projectPath:folder.path,accountId:selected.id,model:model||undefined,prompt:task.trim()||undefined})
       choose(folder)
       openPty(pty,mode)
       close()
@@ -109,17 +112,19 @@ function NewSession({initial,agent,close}:{initial?:Project; agent?:AgentKind;cl
           {(Object.keys(agentNames) as AgentKind[]).map(kind=>{
             const a=selected?.agent===kind?selected:accounts.find(x=>x.agent===kind&&ready(x))
             return <button type="button" key={kind} disabled={!a} aria-pressed={!!a&&selected===a}
-              onClick={()=>setId(a?.id)}><AgentAvatar agent={kind}/>
+              onClick={()=>{if(kind!==selected?.agent)setModel('');setId(a?.id)}}><AgentAvatar agent={kind}/>
               <span className="truncate">{agentNames[kind]}<small className="truncate">{a?(a.label.split(' · ').slice(1).join(' · ')||a.profile)+(a.usagePct==null?'':' · '+a.usagePct+'%'):'Chưa sẵn sàng'}</small></span>
             </button>
           })}
         </div>
         {selected && accounts.filter(a=>a.agent===selected.agent&&ready(a)).length>1 &&
-          <select className="account-select" aria-label="Tài khoản" value={id} onChange={e=>setId(e.target.value)}>
-            {accounts.filter(a=>a.agent===selected.agent&&ready(a)).map(a=><option key={a.id} value={a.id}>{a.label}</option>)}
-          </select>}
+          <Select className="account-select" label="Tài khoản" value={selected.id} onChange={setId}
+            options={accounts.filter(a=>a.agent===selected.agent&&ready(a)).map(a=>({value:a.id,label:a.label}))}/>}
         {!selected&&<Link onClick={close} to="/accounts">Đăng nhập tài khoản để bắt đầu</Link>}
       </div>
+      {selected&&<div><h3>Mô hình</h3>
+        <ModelPicker agent={selected.agent} value={model} onChange={setModel}/>
+      </div>}
       <div><h3>Chế độ mở</h3>
         <SegmentedControl<Mode> label="Chế độ mở" value={mode} onChange={setMode}
           options={[{value:'chat',label:'Chat'},{value:'terminal',label:'Terminal'},{value:'both',label:'Cả hai'}]}/>

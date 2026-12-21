@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SessionSummary } from '@rac/shared';
-import { delegationLayout, GRAPH_NODE_HEIGHT, GRAPH_NODE_WIDTH, stackLanes } from './layout';
+import { activeDelegations, delegationLayout, GRAPH_NODE_HEIGHT, GRAPH_NODE_WIDTH, stackLanes } from './layout';
 const hour = 3600000;
 const session = (id: string, start: number, end: number, extra: Partial<SessionSummary> = {}): SessionSummary => ({ id, nativeId: id, agent: 'codex', title: id, status: 'done', live: false, startedAt: new Date(start * hour).toISOString(), updatedAt: new Date(end * hour).toISOString(), ...extra });
 describe('timeline lane stacking', () => {
@@ -31,6 +31,21 @@ describe('timeline lane stacking', () => {
   });
 });
 describe('delegation layout', () => {
+  it('keeps active sessions and their lineage across dates, without old sibling branches', () => {
+    const items = [
+      session('root', -80, -79), session('parent', -50, -49, {parentSessionId:'root'}),
+      session('active', 1, 2, {status:'approval', parentSessionId:'parent'}),
+      session('child', 1, 2, {parentSessionId:'active'}), session('leaf', 2, 3, {parentSessionId:'child'}),
+      session('old', 1, 2, {parentSessionId:'parent'}), session('unrelated', 1, 2, {status:'idle'}),
+      session('waiting', 1, 2, {status:'waiting'}), session('running', 1, 2, {status:'running'}),
+    ];
+    expect(activeDelegations(items).map(s=>s.id)).toEqual(['root','parent','active','child','leaf','waiting','running']);
+    expect(activeDelegations(items.slice(0,2))).toEqual([]);
+  });
+  it('terminates for cycles and missing parents', () => {
+    expect(activeDelegations([session('a',0,1,{status:'waiting',parentSessionId:'b'}),
+      session('b',0,1,{parentSessionId:'a'}),session('c',0,1,{status:'running',parentSessionId:'missing'})])).toHaveLength(3);
+  });
   it('puts parents left of children and stacks siblings without overlaps', () => {
     const graph = delegationLayout([session('root', 0, 1), session('a', 1, 2, { parentSessionId: 'root' }), session('b', 1, 3, { parentSessionId: 'root' }), session('grandchild', 2, 3, { parentSessionId: 'a' })]);
     expect(graph.edges).toHaveLength(3);

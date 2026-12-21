@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { Bus } from "../context.js";
 import { createAccountsService, parseAgyUsage } from "./index.js";
+import { latestClaudeSignal } from "./claudeQuota.js";
 
 const roots: string[] = [];
 function fixture() {
@@ -21,6 +22,34 @@ function fixture() {
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
 
 describe("accounts profiles and status", () => {
+  it("uses only a current Claude rejection, and clears it after a successful turn", () => {
+    const now = Date.now(), reset = Math.floor(now / 1000) + 300;
+    const event = { type: "assistant", timestamp: new Date(now - 1000).toISOString(),
+      quotaLimits: { status: "rejected", resetsAt: reset, rateLimitType: "five_hour" } };
+    const line = JSON.stringify(event);
+    expect(latestClaudeSignal("partial\n" + line, now)?.reset).toBe(new Date(reset * 1000).toISOString());
+    expect(latestClaudeSignal(line, reset * 1000)?.reset).toBeUndefined();
+    expect(latestClaudeSignal(JSON.stringify({ ...event, isSidechain: true }), now)).toBeUndefined();
+    const success = { type: "assistant", timestamp: new Date(now).toISOString(), message: { usage: {} } };
+    expect(latestClaudeSignal(line + "\n" + JSON.stringify(success), now)?.reset).toBeUndefined();
+  });
+
+  it("does not probe agy usage or attribute shared Claude logs to individual profiles", async () => {
+    const f = fixture();
+    const logs = path.join(f.home, ".claude", "projects", "fixture");
+    const cache = path.join(f.home, ".gemini", "antigravity-cli", "cache");
+    fs.mkdirSync(logs, { recursive: true });
+    fs.mkdirSync(cache, { recursive: true });
+    fs.writeFileSync(path.join(cache, "onboarding.json"), JSON.stringify({ onboardingComplete: true }));
+    fs.writeFileSync(path.join(f.home, ".claude", ".claude.json"), JSON.stringify({ oauthAccount: {} }));
+    fs.writeFileSync(path.join(logs, "abcd.jsonl"), JSON.stringify({ type: "assistant", timestamp: new Date().toISOString(),
+      quotaLimits: { status: "rejected", resetsAt: Math.floor(Date.now() / 1000) + 600, rateLimitType: "five_hour" } }));
+    expect((await f.service.get("claude:default"))?.quotaExhausted).toBe(true);
+    expect(await f.service.get("agy:default")).toMatchObject({ loggedIn: true, usagePct: undefined });
+    expect(f.calls.some(call => call.includes("usage"))).toBe(false);
+    await f.service.create("claude", "work");
+    expect((await f.service.get("claude:default"))?.quotaExhausted).toBeUndefined();
+  });
   it("creates continuity junctions and copies preferences without credential files", async () => {
     for (const agent of ["claude", "codex"] as const) {
       const f = fixture(), home = path.join(f.home, agent === "claude" ? ".claude" : ".codex"); fs.mkdirSync(home, { recursive: true });
@@ -74,6 +103,7 @@ describe("accounts profiles and status", () => {
     expect((await timed.get("claude:first"))?.quotaExhausted).toBe(true);
     expect(JSON.parse(fs.readFileSync(path.join(f.dataDir, "accounts.json"), "utf8")).find((x: any) => x.profile === "first").quotaExhausted).toBe(true);
     time += 60 * 60 * 1000;
+    expect((await timed.get("claude:first"))?.quotaExhausted).toBeUndefined();
     const afterReset = createAccountsService({ host: "", port: 0, token: "", dataDir: f.dataDir, allowedRoots: [], hostName: "" }, new Bus(), { homeDir: f.home, now: () => time, exec: async (file, args) => file === "where.exe" ? { stdout: `${path.join(f.root, `${args[0]}.exe`)}`, stderr: "" } : { stdout: "v", stderr: "" } });
     expect((await afterReset.get("claude:first"))?.quotaExhausted).toBeUndefined();
   });
@@ -86,6 +116,7 @@ describe("accounts profiles and status", () => {
   });
 
   it("parses agy usage output", () => {
+    expect(parseAgyUsage("Group 1 Limit Remaining 100%\nGroup 2 Limit Remaining 0%").usagePct).toBeUndefined();
     expect(parseAgyUsage("Account: son.nguyen@example.com\nQuota used: 42%")).toEqual({ loggedIn: true, email: "s***@example.com", usagePct: 42 });
     expect(parseAgyUsage("Not logged in. Please log in.")).toMatchObject({ loggedIn: false });
   });

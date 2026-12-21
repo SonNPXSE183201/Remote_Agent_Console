@@ -19,6 +19,7 @@
 .ft-accounts__usage { margin-top: var(--space-lg); font: var(--t-footnote); }
 .ft-accounts__usage > div:first-child { display: flex; justify-content: space-between; margin-bottom: 6px; color: var(--label-secondary); }
 .ft-accounts__usage strong { color: var(--label-primary); }
+.ft-accounts__hint { margin: var(--space-xs) 0 0; color: var(--label-secondary); }
 .ft-accounts__track { height: 6px; border-radius: var(--radius-full); overflow: hidden; background: var(--fill-primary); }
 .ft-accounts__track span { display: block; height: 100%; border-radius: inherit; background: var(--accent-default); }
 .ft-accounts__track--high span { background: var(--status-danger); }

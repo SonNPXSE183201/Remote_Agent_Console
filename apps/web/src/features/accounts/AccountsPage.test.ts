@@ -18,6 +18,19 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 describe('account management', () => {
+  it('distinguishes missing quota from a measured zero and an exhausted account', async () => {
+    mocks.agents.mockResolvedValue(['claude', 'codex', 'agy'].map(agent => ({ agent, installed: true })));
+    mocks.accounts.mockResolvedValue([
+      { ...account('personal'), agent: 'claude', usagePct: undefined },
+      { ...account('agy'), agent: 'agy', usagePct: 0 },
+      { ...account('active'), loggedIn: true, usagePct: 0 },
+      { ...account('paused'), loggedIn: true, quotaExhausted: true, usagePct: undefined },
+    ]);
+    render(createElement(AccountsPage));
+    expect(await screen.findAllByText('Chưa có dữ liệu hạn mức')).toHaveLength(2);
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('0');
+    expect(screen.getByText('Hết hạn mức')).toBeTruthy();
+  });
   it('groups agents, masks emails and explains missing CLI installations', async () => {
     render(createElement(AccountsPage));
     await screen.findByRole('heading', { name: 'work' });

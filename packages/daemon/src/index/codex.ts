@@ -1,4 +1,5 @@
 // Codex rollouts: ~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl
+import { transcriptModel } from "./models.js";
 import type { ChatMessage } from "@rac/shared";
 import { buildCalls, type DelegationCall } from "./delegation.js";
 import { parseLine, prefix } from "./lines.js";
@@ -73,6 +74,7 @@ export class CodexScanner {
       return true;
     }
     if (type === "turn_context") {
+      r.model = transcriptModel(o) ?? r.model;
       if (pl.cwd) { this.curCwd = String(pl.cwd); r.cwd ??= this.curCwd; }
       return true;
     }
@@ -163,9 +165,8 @@ function describeCall(p: any): { name: string; input?: string; diff?: string } {
   return { name, input: raw ? truncate(raw, 500, "…") : undefined };
 }
 
-export function mapCodexMessages(lines: RawLine[]): ChatMessage[] {
+export function mapCodexMessages(lines: RawLine[], byCall = new Map<string, ChatMessage>()): ChatMessage[] {
   const out: ChatMessage[] = [];
-  const byCall = new Map<string, ChatMessage>();
   for (const { offset, obj: o } of lines) {
     if (o?.type !== "response_item" || !o.payload) continue;
     const p = o.payload;
@@ -197,6 +198,7 @@ export function mapCodexMessages(lines: RawLine[]): ChatMessage[] {
         if (m?.tool) {
           const { text, error } = outputText(p.output);
           m.tool.output = truncate(text, MAX_OUTPUT);
+          byCall.delete(p.call_id);
           m.tool.status = error ? "error" : "ok";
         }
         break;

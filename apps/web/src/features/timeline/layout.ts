@@ -1,5 +1,33 @@
 import type { AgentKind, SessionSummary } from '@rac/shared';
 
+// Walk each direction separately. Descending from an inactive ancestor would
+// pull in completed sibling branches that have no active work.
+export function activeDelegations(sessions: SessionSummary[]) {
+  const byId = new Map(sessions.map(s => [s.id, s]));
+  const children = new Map<string, string[]>();
+  const active: string[] = [];
+  for (const s of sessions) {
+    if (['running', 'waiting', 'approval'].includes(s.status)) active.push(s.id);
+    if (!s.parentSessionId) continue;
+    const group = children.get(s.parentSessionId) ?? [];
+    group.push(s.id);
+    children.set(s.parentSessionId, group);
+  }
+  const keep = new Set<string>();
+  for (const id of active) {
+    let cursor = byId.get(id);
+    while (cursor && !keep.has(cursor.id)) {
+      keep.add(cursor.id);
+      cursor = cursor.parentSessionId ? byId.get(cursor.parentSessionId) : undefined;
+    }
+  }
+  const descendants = new Set(active);
+  for (const id of descendants) {
+    for (const child of children.get(id) ?? []) descendants.add(child);
+  }
+  return sessions.filter(s => keep.has(s.id) || descendants.has(s.id));
+}
+
 export interface TimelineBar { session: SessionSummary; start: number; end: number; lane: number }
 export interface AgentLanes { agent: AgentKind; bars: TimelineBar[]; laneCount: number }
 export function stackLanes(sessions: SessionSummary[], rangeStart: number, rangeEnd: number, minimumDuration = 0): AgentLanes[] {

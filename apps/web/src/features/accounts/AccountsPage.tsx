@@ -27,6 +27,9 @@ function Dialog({ title, children, onClose, wide = false }: { title: string; chi
   </dialog>;
 }
 function StatusPill({ account }: { account: Account }) {
+  if (account.agent === 'agy' && !account.quotaExhausted) {
+    return <span className="ft-accounts__status">{account.loggedIn ? 'Đã thiết lập' : 'Chưa xác minh'}</span>;
+  }
   const status = !account.loggedIn ? 'signed-out' : account.quotaExhausted ? 'quota' : 'ready';
   return <span className={`ft-accounts__status ft-accounts__status--${status}`}>{status === 'signed-out' ? 'Chưa đăng nhập' : status === 'quota' ? 'Hết hạn mức' : 'Sẵn sàng'}</span>;
 }
@@ -106,12 +109,28 @@ export function AccountsPage() {
         <header className="ft-accounts__group-heading"><AgentBadge agent={kind} avatar /><div><h2>{agentNames[kind]}</h2><p>{info?.installed ? `${info.version ? `Phiên bản ${info.version} · ` : ''}Đã cài` : 'Chưa cài trên máy tính'}</p></div></header>
         {!info?.installed ? <div className="ft-accounts__unavailable"><EmptyState title={`Chưa cài ${agentNames[kind]}`} detail={`Cài CLI ${agentNames[kind]} trên máy tính, sau đó tải lại để thêm và đăng nhập tài khoản.`} /></div>
           : <div className="ft-accounts__cards">{group.map((account, index) => {
-            const pct = account.usagePct === undefined || !Number.isFinite(account.usagePct) ? undefined : Math.min(100, Math.max(0, account.usagePct));
+            const pct = account.usagePct;
+            const known = pct !== undefined && Number.isFinite(pct) && pct >= 0 && pct <= 100 && (account.loggedIn || pct !== 0);
             return <article key={account.id} className="ft-accounts__card">
-              <div className="ft-accounts__card-top"><AgentBadge agent={kind} avatar /><div className="ft-accounts__identity"><h3>{account.label || account.profile}</h3><p>{account.plan || 'Chưa rõ gói'} · {maskedEmail(account.email)}</p></div><StatusPill account={account} /></div>
-              <div className="ft-accounts__usage"><div><span>Hạn mức đã dùng</span><strong>{pct === undefined ? 'Chưa rõ' : `${Math.round(pct)}%`}</strong></div><div className={`ft-accounts__track ${account.quotaExhausted || (pct ?? 0) >= 90 ? 'ft-accounts__track--high' : ''}`} role="progressbar" aria-label={`Hạn mức đã dùng của ${account.label}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-valuetext={pct === undefined ? 'Chưa có dữ liệu hạn mức' : `${Math.round(pct)}%`}><span style={{ width: `${pct ?? 0}%` }} /></div></div>
+              <div className="ft-accounts__card-top"><AgentBadge agent={kind} avatar /><div className="ft-accounts__identity">
+                <h3>{account.label || account.profile}</h3>
+                {(account.plan || account.email) && <p>{[account.plan, account.email && maskedEmail(account.email)].filter(Boolean).join(' · ')}</p>}
+              </div><StatusPill account={account} /></div>
+              {!account.quotaExhausted && <div className="ft-accounts__usage">
+                {known ? <>
+                  <div><span>Hạn mức đã dùng</span><strong>{Math.round(pct)}%</strong></div>
+                  <div className={'ft-accounts__track' + (pct >= 90 ? ' ft-accounts__track--high' : '')}
+                    role="progressbar" aria-label={`Hạn mức đã dùng của ${account.label}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+                    <span style={{ width: pct + '%' }} />
+                  </div>
+                </> : <>
+                  <strong>Chưa có dữ liệu hạn mức</strong>
+                  <p className="ft-accounts__hint">{kind === 'claude' ? 'Xem hạn mức trong Claude Code.' :
+                    kind === 'agy' ? 'Xem hạn mức từng nhóm mô hình trong Agy.' : 'Chưa có số liệu từ phiên Codex gần đây.'}</p>
+                </>}
+              </div>}
               {account.quotaExhausted && <p className="ft-accounts__quota">Hết hạn mức.{account.resetsAt && ` Đặt lại lúc ${new Date(account.resetsAt).toLocaleString('vi-VN')}.`}</p>}
-              <div className="ft-accounts__actions"><span>Ưu tiên {index + 1}</span><button className="ft-button" disabled={busy || index === 0} aria-label={`Tăng ưu tiên ${account.label}`} onClick={() => void reorder(group, index, -1)}>↑</button><button className="ft-button" disabled={busy || index === group.length - 1} aria-label={`Giảm ưu tiên ${account.label}`} onClick={() => void reorder(group, index, 1)}>↓</button>{!account.loggedIn && <button className="ft-button ft-accounts__login" disabled={busy} onClick={() => void startLogin(account)}>Đăng nhập</button>}</div>
+              <div className="ft-accounts__actions"><span>Ưu tiên {index + 1}</span><button className="ft-button" disabled={busy || index === 0} aria-label={`Tăng ưu tiên ${account.label}`} onClick={() => void reorder(group, index, -1)}>↑</button><button className="ft-button" disabled={busy || index === group.length - 1} aria-label={`Giảm ưu tiên ${account.label}`} onClick={() => void reorder(group, index, 1)}>↓</button>{(!account.loggedIn || kind === 'agy') && <button className="ft-button ft-accounts__login" disabled={busy} onClick={() => void startLogin(account)}>Đăng nhập</button>}</div>
             </article>;
           })}{!group.length && <div className="ft-accounts__unavailable"><EmptyState title={`Chưa có tài khoản ${agentNames[kind]}`} detail="Thêm hồ sơ rồi đăng nhập trong terminal để bắt đầu." /><button className="ft-button" onClick={() => { setAgent(kind); setAdding(true); setFormError(''); }}>Thêm tài khoản {agentNames[kind]}</button></div>}</div>}
       </section>;

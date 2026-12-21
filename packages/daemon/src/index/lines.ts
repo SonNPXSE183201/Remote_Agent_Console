@@ -8,6 +8,7 @@ export interface StreamOpts {
   start?: number; // byte offset to start at
   end?: number; // byte offset to stop at (exclusive)
   maxLine?: number; // lines longer than this are skipped (default 64 MB)
+  completeOnly?: boolean; // incremental readers retry the incomplete last line
   dropFirstPartial?: boolean; // start is mid-file: drop bytes up to the first newline
 }
 
@@ -16,7 +17,7 @@ export async function streamLines(
   file: string,
   onLine: (buf: Buffer, offset: number) => boolean | void,
   opts: StreamOpts = {},
-): Promise<void> {
+): Promise<number> {
   const CH = 1 << 20;
   const maxLine = opts.maxLine ?? 64 * 1024 * 1024;
   const fh = await open(file, "r");
@@ -24,7 +25,7 @@ export async function streamLines(
     const size = (await fh.stat()).size;
     const start = opts.start ?? 0;
     const end = Math.min(opts.end ?? size, size);
-    const chunk = Buffer.allocUnsafe(CH);
+    const chunk = Buffer.allocUnsafe(Math.min(CH, Math.max(0, end - start)));
     let pos = start;
     let lineStart = start;
     let carry: Buffer[] = [];
@@ -35,7 +36,7 @@ export async function streamLines(
       if (n <= 0) break;
       let i = 0;
       while (i < n) {
-        const nl = chunk.indexOf(10, i);
+        const nl = chunk.subarray(0, n).indexOf(10, i);
         if (nl === -1 || nl >= n) {
           if (!skipping) {
             carry.push(Buffer.from(chunk.subarray(i, n)));
@@ -51,7 +52,7 @@ export async function streamLines(
           if (carryLen) { carry.push(chunk.subarray(i, nl)); buf = Buffer.concat(carry); carry = []; carryLen = 0; }
           else buf = chunk.subarray(i, nl);
           if (buf.length && buf[buf.length - 1] === 13) buf = buf.subarray(0, buf.length - 1);
-          if (buf.length && onLine(buf, lineStart) === false) return;
+          if (buf.length && onLine(buf, lineStart) === false) return pos + nl + 1;
         }
         lineStart = pos + nl + 1;
         i = nl + 1;
@@ -59,10 +60,12 @@ export async function streamLines(
       pos += n;
     }
     // Trailing line without newline (only when we read up to EOF).
-    if (!skipping && carryLen && end >= size) {
+    if (!opts.completeOnly && !skipping && carryLen && end >= size) {
       const buf = Buffer.concat(carry);
       if (buf.length) onLine(buf, lineStart);
     }
+    // Retry an unterminated line on the next read, even across split UTF-8 writes.
+    return lineStart;
   } finally {
     await fh.close();
   }

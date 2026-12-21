@@ -1,3 +1,12 @@
+.ft-timeline__filters,.ft-timeline__filters>div:first-child { display:flex; align-items:center; gap:8px }
+.ft-timeline__filters { flex-wrap:wrap; gap:16px; font:var(--t-subhead) }
+.ft-timeline__filters .ui-segments button { white-space:nowrap; flex:auto }
+.ft-timeline__panel { overflow:hidden }
+@media (max-width:600px) {
+  .ft-timeline .ft-header { gap:8px }
+  .ft-timeline__filters { width:100%; justify-content:space-between; gap:4px }
+  .ft-timeline__filters .ui-segments button { padding-inline:8px }
+}
 .ft-timeline__panel { padding: var(--space-xl); border-radius: var(--radius-lg); background: var(--bg-elevated); box-shadow: var(--shadow-1); margin-bottom: var(--space-xl); min-width: 0; }
 .ft-timeline__panel h2 { font: var(--t-headline); margin: 0; }
 .ft-timeline__date { font: var(--t-footnote); color: var(--label-secondary); margin: var(--space-sm) 0 var(--space-xl); }
@@ -30,3 +39,13 @@
 .ft-timeline__node:focus-visible { outline: none; }
 .ft-timeline__node:focus-visible rect { stroke: var(--accent-default); stroke-width: 4; }
 @media (max-width: 600px) { .ft-timeline__panel { padding: var(--space-lg); } }
+@media (max-width:743px) {
+  .ft-timeline__chart { min-width:0 }
+  .ft-timeline__axis,.ft-timeline__agent-row { grid-template-columns:28px minmax(0,1fr); gap:8px }
+  .ft-timeline__agent-label strong { display:none }
+  .ft-timeline__agent-row { margin-bottom:6px }
+  .ft-timeline__date { margin:4px 0 12px }
+  .ft-timeline__tree { display:flex; flex-direction:column }
+  .ft-timeline__tree button { display:flex; gap:8px; align-items:center; text-align:left; min-height:52px;
+    padding-block:8px; overflow-wrap:anywhere; border-top:1px solid var(--separator-opaque) }
+}

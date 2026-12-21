@@ -1,7 +1,12 @@
 .ft-terminal { width: 100%; height: 100%; min-width: 0; min-height: 300px; display: flex; flex-direction: column; border-radius: var(--radius-md); overflow: hidden; background: var(--bg-terminal); color: var(--label-terminal); }
-.ft-terminal__screen { flex: 1 1 0; min-height: 240px; min-width: 0; overflow: hidden; padding: var(--space-lg); }
+.ft-terminal__viewport { flex:1; min-height:0; min-width:0; margin:var(--space-md); overflow-x:auto; overflow-y:hidden; overscroll-behavior:contain; touch-action:pan-x pinch-zoom }
+.ft-terminal__clip { width:calc(var(--render-width,100%) * var(--scale,1)); height:100%; overflow:clip }
+.ft-terminal__screen { width:var(--render-width,100%); height:var(--render-height,100%); transform-origin:top left; transform:scale(var(--scale,1)) }
+.ft-terminal__tools { display:none; gap:4px; align-items:center; padding:4px 8px; color:var(--label-primary); background:var(--bg-secondary); flex:none; overflow-x:auto }
+.ft-terminal__tools .ui-btn { flex:none; padding-inline:6px }
+.ft-terminal__tools .ui-btn:nth-child(3) { margin-left:auto }
 .ft-terminal__screen .xterm { height: 100%; }
-.ft-terminal__screen .xterm-viewport { overscroll-behavior: contain; }
+.ft-terminal__screen .xterm-viewport { background-color:var(--bg-terminal); overscroll-behavior:contain }
 .ft-terminal__status { margin: 0; padding: var(--space-md) var(--space-lg); font: var(--t-footnote); border-top: 1px solid var(--separator-default); }
 .ft-terminal__keys { display: none; gap: var(--space-sm); padding: var(--space-md); overflow-x: auto; flex-shrink: 0; background: var(--bg-secondary); color: var(--label-primary); }
 .ft-terminal__keys button { min-width: var(--hit); min-height: var(--hit); padding: 0 var(--space-md); flex-shrink: 0; border: 0; border-radius: var(--radius-sm); color: var(--label-primary); background: var(--bg-elevated); box-shadow: var(--shadow-1); font: var(--t-footnote-em); cursor: pointer; }
@@ -9,4 +14,13 @@
 .ft-terminal__keys button:disabled { opacity: .5; }
 .ft-terminal--compact .ft-terminal__keys { display: flex; }
 .ft-terminal__keys button:focus-visible { outline: 2px solid var(--accent-default); outline-offset: 2px; }
-@media (max-width: 600px) { .ft-terminal__keys { display: flex; } .ft-terminal__screen { padding: var(--space-lg); } }
+@media (max-width:743px), (pointer:coarse) and (max-width:1023px) {
+  .ft-terminal { min-height:200px }
+  .ft-terminal__viewport { margin:6px; scrollbar-width:thin }
+  .ft-terminal__tools,.ft-terminal__keys { display:flex }
+  .ft-terminal__keys { padding:4px 8px 8px; gap:6px }
+  .ft-terminal .xterm-helper-textarea { font-size:16px !important }
+  .shell.terminal-keyboard { position:fixed; inset:var(--terminal-top) 0 auto; height:var(--terminal-height); padding-bottom:0 }
+  .terminal-keyboard .session-detail .terminal-panel,.terminal-keyboard .ft-terminal { min-height:0 }
+  .terminal-keyboard .session-detail :is(.session-model,.composer-area,.conversation),.terminal-keyboard .tabs { display:none }
+}

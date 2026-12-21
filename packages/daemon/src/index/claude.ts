@@ -1,4 +1,5 @@
 // Claude Code transcripts: ~/.claude/projects/<encoded-cwd>/<sessionId>.jsonl
+import { transcriptModel } from "./models.js";
 import type { ChatMessage } from "@rac/shared";
 import { buildCalls, type DelegationCall } from "./delegation.js";
 import { parseLine, prefix } from "./lines.js";
@@ -17,6 +18,7 @@ export interface ScanResult {
   calls: DelegationCall[];
   lastError: boolean;
   lastTs?: number;
+  model?: string;
 }
 
 const WANTED = /^\{"type":"(user|assistant|summary|ai-title|custom-title)"/;
@@ -86,6 +88,7 @@ export class ClaudeScanner {
   private assistant(o: any, ts: number | undefined): void {
     if (o.isSidechain) return;
     const r = this.r;
+    r.model = transcriptModel(o) ?? r.model;
     r.lastError = !!o.isApiErrorMessage || !!o.error;
     for (const b of blocks(o.message?.content)) {
       if (b?.type === "text" && String(b.text ?? "").trim()) r.messageCount++;
@@ -114,9 +117,8 @@ export class ClaudeScanner {
 
 export interface RawLine { offset: number; obj: any }
 
-export function mapClaudeMessages(lines: RawLine[]): ChatMessage[] {
+export function mapClaudeMessages(lines: RawLine[], byToolId = new Map<string, ChatMessage>()): ChatMessage[] {
   const out: ChatMessage[] = [];
-  const byToolId = new Map<string, ChatMessage>();
   for (const { offset, obj: o } of lines) {
     if (!o || o.isSidechain) continue;
     const at = typeof o.timestamp === "string" ? o.timestamp : undefined;
@@ -128,6 +130,7 @@ export function mapClaudeMessages(lines: RawLine[]): ChatMessage[] {
           const m = byToolId.get(b.tool_use_id);
           if (m?.tool) {
             m.tool.output = truncate(resultText(b.content), MAX_OUTPUT);
+            byToolId.delete(b.tool_use_id);
             m.tool.status = b.is_error ? "error" : "ok";
           }
         } else if (b?.type === "text" && !o.isMeta) {

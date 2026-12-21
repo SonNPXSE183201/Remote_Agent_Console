@@ -52,6 +52,8 @@ const qs = (o: Record<string, string | number | undefined>) => {
   return p.length ? "?" + p.join("&") : "";
 };
 
+export const sessionModels = (agent: AgentKind) => req<string[]>("GET", "/api/models/" + agent);
+
 export const api = {
   health: () => req<{ ok: boolean; version: string }>("GET", "/api/health"),
   check: () => req<{ ok: true }>("POST", "/api/auth/check"),
@@ -99,6 +101,25 @@ class Live {
   private stateListeners = new Set<(s: WsState) => void>();
   private subs = new Set<string>();
   private retry = 0;
+  private heartbeat?: number;
+
+  // A suspended phone can retain an OPEN socket after the TCP connection dies.
+  probe() {
+    const ws = this.ws;
+    if (!ws || ws.readyState > 1) { this.connect(); return; }
+    if (this.heartbeat !== undefined) return;
+    this.heartbeat = window.setTimeout(() => {
+      this.heartbeat = undefined;
+      if (ws !== this.ws) return;
+      ws.close();
+      this.connect();
+    }, 5000);
+    this.send({ type: "ping" });
+  }
+  private alive() {
+    clearTimeout(this.heartbeat);
+    this.heartbeat = undefined;
+  }
   state: WsState = "closed";
 
   connect() {
@@ -107,9 +128,11 @@ class Live {
     const url = baseUrl().replace(/^http/, "ws") + `/ws?token=${encodeURIComponent(getToken())}` + (getSession() ? `&session=${encodeURIComponent(getSession())}` : "");
     const ws = new WebSocket(url);
     this.ws = ws;
-    ws.onopen = () => { this.retry = 0; this.setState("open"); for (const p of this.subs) this.send({ type: "subscribe", ptyId: p }); };
-    ws.onmessage = (e) => { const m = JSON.parse(e.data) as ServerWsMessage; for (const l of this.listeners) l(m); };
+    ws.onopen = () => { if (this.ws !== ws) return; this.alive(); this.retry = 0; this.setState("open"); for (const p of this.subs) this.send({ type: "subscribe", ptyId: p }); };
+    ws.onmessage = (e) => { if (this.ws !== ws) return; this.alive(); const m = JSON.parse(e.data) as ServerWsMessage; for (const l of this.listeners) l(m); };
     ws.onclose = (e) => {
+      if (this.ws !== ws) return;
+      this.alive();
       if (e.code === 4403 && location.pathname !== "/mfa") { location.replace("/mfa"); return; } // second factor needed
       this.setState("closed"); setTimeout(() => this.connect(), Math.min(10000, 500 * 2 ** this.retry++));
     };

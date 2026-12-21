@@ -24,6 +24,7 @@
     "@fastify/websocket": "^11.3.8",
     "@rac/shared": "*",
     "fastify": "^5.12.10",
+    "mammoth": "^1.13.1",
     "node-pty": "^1.1.0",
     "qrcode": "^1.5.4"
   }

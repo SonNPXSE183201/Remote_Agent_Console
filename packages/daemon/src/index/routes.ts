@@ -1,11 +1,17 @@
 // GET /api/sessions and GET /api/sessions/:id
 import type { AgentKind } from "@rac/shared";
 import { AGENTS } from "@rac/shared";
+import { listModels } from "./models.js";
 import type { RegisterRoutes } from "../context.js";
 
 const STATUSES = new Set(["running", "waiting", "approval", "quota", "error", "done", "idle"]);
 
 export const registerSessionRoutes: RegisterRoutes = (app, ctx) => {
+  app.get<{ Params: { agent: AgentKind } }>("/api/models/:agent", async (req, reply) => {
+    if (!AGENTS.includes(req.params.agent)) return reply.code(400).send({ error: "invalid agent" });
+    return listModels(req.params.agent);
+  });
+
   app.get("/api/sessions", async (req, reply) => {
     const q = req.query as Record<string, string | undefined>;
     let projectPath: string | undefined = q.projectPath || undefined;

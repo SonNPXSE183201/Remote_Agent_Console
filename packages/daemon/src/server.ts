@@ -11,6 +11,7 @@ import { API_VERSION } from "@rac/shared";
 import type { Ctx } from "./context.js";
 import { registerAccountRoutes } from "./accounts/index.js";
 import { registerProjectRoutes } from "./projects/index.js";
+import { chatSubscription } from "./index/chat.js";
 import { registerSessionRoutes } from "./index/index.js";
 import { registerPtyRoutes } from "./pty/index.js";
 import { createMfa } from "./auth/mfa.js";
@@ -95,6 +96,7 @@ export async function buildServer(ctx: Ctx): Promise<FastifyInstance> {
     if (mfa.enabled() && !mfa.validSession(q.session)) { socket.close(4403, "mfa_required"); return; }
     const subs = new Map<string, () => void>();
     const send = (m: ServerWsMessage) => { if (socket.readyState === 1) socket.send(JSON.stringify(m)); };
+    const chat = chatSubscription(ctx.index, send);
     const offBroadcast = ctx.bus.onBroadcast((m) => {
       if (m.type === "output") { if (subs.has(m.ptyId)) send(m); return; }
       send(m);
@@ -104,6 +106,8 @@ export async function buildServer(ctx: Ctx): Promise<FastifyInstance> {
       try { msg = JSON.parse(raw.toString()); } catch { return send({ type: "error", message: "bad json" }); }
       try {
         switch (msg.type) {
+          case "watch-chat": chat.start(msg); break;
+          case "unwatch-chat": chat.stop(msg.sessionId); break;
           case "subscribe": {
             if (!ctx.pty.get(msg.ptyId)) return send({ type: "error", message: "unknown pty" });
             subs.set(msg.ptyId, () => {});
@@ -118,7 +122,7 @@ export async function buildServer(ctx: Ctx): Promise<FastifyInstance> {
         }
       } catch (e) { send({ type: "error", message: (e as Error).message }); }
     });
-    socket.on("close", () => { offBroadcast(); subs.clear(); });
+    socket.on("close", () => { chat.stop(); offBroadcast(); subs.clear(); });
   });
 
   // ---- static web app (production) ----

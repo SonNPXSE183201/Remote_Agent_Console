@@ -61,9 +61,10 @@ function Connect() {
 
 function Navigation({tabs=false}:{tabs?:boolean}) {
   const {sessions}=useApp()
+  const {pathname}=useLocation()
   return <nav className={tabs?'tabs':'rail-nav'} aria-label="Điều hướng chính">
     {links.map(([path,title,icon])=>
-      <NavLink key={path} className="navitem" to={path}>
+      <NavLink key={path} className={'navitem'+(tabs&&path==='/board'&&pathname==='/timeline'?' timeline-parent':'')} to={path}>
         <Icon name={icon} size={tabs?24:18}/>{title}
         {!tabs && path==='/sessions' && <small>{sessions.length}</small>}
         {!tabs && path==='/board' && <small>{sessions.filter(s=>s.live).length}</small>}
@@ -72,9 +73,11 @@ function Navigation({tabs=false}:{tabs?:boolean}) {
 }
 
 function Sidebar({collapse}:{collapse:()=>void}) {
-  const {overview,projects,accounts,offline,ws,query,setQuery,choose}=useApp()
+  const {overview,project,projects,accounts,offline,ws,query,setQuery,choose}=useApp()
+  const [expanded,setExpanded]=useState(false)
   const navigate=useNavigate()
   return <aside className="rail">
+    <div className="rail-scroll">
     <div className="host"><span className="host-icon"><Icon name="desktop"/></span>
       <div className="grow truncate">{overview?.host.name??'Home PC'}
         <small><i className={'dot '+(offline?'red':ws==='open'?'green':'')}/> {offline?'Ngoại tuyến':ws==='open'?'Trực tuyến · '+(/^100\./.test(location.hostname)?'Tailscale':/^(localhost|127\.)/.test(location.hostname)?'cục bộ':'LAN'):'Đang kết nối…'}</small>
@@ -84,10 +87,16 @@ function Sidebar({collapse}:{collapse:()=>void}) {
     <ProjectButton/>
     <SearchField value={query} onChange={value=>{setQuery(value);navigate('/sessions',{replace:true})}}/>
     <Navigation/>
-    <section className="rail-projects"><h2 className="caption">Dự án</h2>
-      {projects.map(p=><button key={p.id} title={p.path} className="navitem"
+    <section className="rail-projects">
+      <div className="row"><h2 className="caption grow">Dự án</h2>
+        {projects.length>5&&<Button size="sm" variant="plain" aria-expanded={expanded}
+          aria-controls="rail-list" onClick={()=>setExpanded(!expanded)}>{expanded?'Thu gọn':'Xem thêm'}</Button>}
+      </div>
+      <div id="rail-list">{(expanded?projects:projects.slice(0,5)).map(p=><button key={p.id} title={p.path} className="navitem" aria-pressed={project?.id===p.id}
         onClick={()=>{choose(p);navigate('/sessions')}}><Icon name="folder"/><span className="truncate">{p.name}</span><small>{p.sessionCount}</small></button>)}
+      </div>
     </section>
+    </div>
     <section className="rail-agents"><h2 className="caption">Agent</h2>
       {Object.entries(agentNames).map(([key,name])=>{
         const a=accounts.find(a=>a.agent===key && a.loggedIn)
@@ -110,7 +119,7 @@ function Shell() {
     const key=(e:KeyboardEvent)=>{
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){
         e.preventDefault()
-        if(!document.querySelector('dialog[open]'))switcher(document.querySelector('.rail .project-btn'))
+        if(!document.querySelector('dialog[open]'))switcher(Array.from(document.querySelectorAll<HTMLElement>('.shell .project-btn')).find(el=>el.offsetWidth))
       }
     }
     window.addEventListener('keydown',key)
@@ -124,7 +133,8 @@ function Shell() {
         <strong>Home PC đang ngoại tuyến</strong>Kiểm tra nguồn điện và kết nối mạng của máy tính.
       </Banner>:error && <Banner tone="danger" action={<Button onClick={retry}>Thử lại</Button>}>{error}</Banner>}
       {['/files','/board','/timeline'].includes(pathname) && <div className="compact-tools"><ProjectButton/>
-        {pathname==='/board'&&<NavLink to="/timeline">Dòng thời gian</NavLink>}</div>}
+        {pathname==='/board'&&<NavLink to="/timeline"><Icon name="timeline"/> Dòng thời gian</NavLink>}
+        {pathname==='/timeline'&&<NavLink to="/board"><Icon name="board"/> Bảng việc</NavLink>}</div>}
       <div className="page-slot" key={pathname.split('/')[1]}>
         <Suspense fallback={<Skeleton/>}>
           <Routes>

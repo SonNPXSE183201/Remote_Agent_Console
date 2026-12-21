@@ -1,6 +1,7 @@
 import { AGENTS, type AgentKind, type StartSessionRequest } from "@rac/shared";
 import type { RegisterRoutes } from "../context.js";
 import path from "node:path";
+import { isModelId } from "../index/models.js";
 
 export function httpError(statusCode: number, message: string): Error {
   return Object.assign(new Error(message), { statusCode });
@@ -37,7 +38,8 @@ export function startRequest(body: unknown): StartSessionRequest {
   if (!path.isAbsolute(projectPath) || (process.platform === "win32" && /^[\\/](?![\\/])/.test(projectPath)) || projectPath.includes("\0")) {
     throw httpError(400, "projectPath must be absolute");
   }
-  const { effort } = fields;
+  const { effort, model } = fields;
+  if (model !== undefined && (agent === "agy" || !isModelId(model))) throw httpError(400, "Invalid model");
   if (effort !== undefined && effort !== "low" && effort !== "medium" && effort !== "high") {
     throw httpError(400, "Invalid effort");
   }
@@ -47,6 +49,7 @@ export function startRequest(body: unknown): StartSessionRequest {
     agent,
     projectPath,
     effort,
+    model,
     resumeNativeId,
     accountId: fields.accountId === undefined ? undefined : stringField(fields.accountId, "accountId"),
     prompt: fields.prompt === undefined ? undefined : messageText(fields.prompt),

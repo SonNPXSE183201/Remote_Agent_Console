@@ -51,7 +51,7 @@ export function Overview() {
             return <article key={p.id} className="project-card">
               <div className="row"><button className="row grow" onClick={()=>{choose(p);navigate('/sessions')}}>
                 <Icon name="folder" size={22}/><span className="truncate">{p.name}<small className="truncate">{p.path}</small></span>
-              </button><IconButton icon="ellipsis" label={'Tạo phiên trong '+p.name} onClick={()=>newSession(p)}/></div>
+              </button><IconButton icon="plus" variant="tinted" label={'Tạo phiên trong '+p.name} onClick={()=>newSession(p)}/></div>
               <div className="badges">{badges.map(s=><div className="row" key={s.id}><AgentBadge agent={s.agent}/><StatusPill status={s.status}/></div>)}</div>
               {latest?<Link className="row" to={sessionUrl(latest.id)} onClick={()=>choose(p)}>
                 <span className="truncate grow">{latest.title}</span><small>{elapsed(latest.updatedAt)}</small>

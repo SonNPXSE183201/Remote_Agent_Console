@@ -81,9 +81,20 @@ export function useStore() {
     }
     window.addEventListener('rac:offline',fail)
     const off=live.onState(state)
+    const wake=()=>{if(!document.hidden)live.probe()}
+    document.addEventListener('visibilitychange',wake)
+    window.addEventListener('pageshow',wake)
+    window.addEventListener('online',wake)
+    const heartbeat=window.setInterval(wake,25000)
     live.connect()
     state(live.state)
-    return ()=>{clearTimeout(timeout);off();window.removeEventListener('rac:offline',fail)}
+    return ()=>{
+      clearTimeout(timeout);clearInterval(heartbeat);off()
+      document.removeEventListener('visibilitychange',wake)
+      window.removeEventListener('pageshow',wake)
+      window.removeEventListener('online',wake)
+      window.removeEventListener('rac:offline',fail)
+    }
   },[refresh])
 
   useEffect(()=>{
@@ -92,7 +103,7 @@ export function useStore() {
     let timer:number|undefined
     // Replay events received while the REST snapshot was in flight.
     const off=live.on(m=>{
-      if(m.type==='output'||m.type==='pong'||m.type==='error') return
+      if(m.type==='chat'||m.type==='output'||m.type==='pong'||m.type==='error') return
       queue?.push(m)
       update(m)
       if(timer===undefined) timer=window.setTimeout(()=>{

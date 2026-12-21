@@ -1,42 +1,20 @@
-import { Suspense, useEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import type { AgentKind, SessionDetail } from '@rac/shared'
-import { api, live } from '../api/client'
+import { api } from '../api/client'
 import { useDialogs } from '../state/dialogs'
 import { FilesPage, TerminalView } from '../routes'
-import { useAction, useApi } from '../state/api'
+import { useAction } from '../state/api'
 import { accountReady, folderName, normalizePath, sessionUrl, useApp } from '../state/store'
 import { AgentAvatar, AgentBadge, agentNames, Banner, Button, Dialog, EmptyState, Icon, IconButton, SegmentedControl, Skeleton, StatusPill } from '../ui'
+import { shouldSend, useComposer } from './composer'
+import { ModelPicker } from './ModelPicker'
+import { useDetail } from './useDetail'
 import { Messages } from './Messages'
 import { Approval } from './Approval'
 
 const tabs=[{value:'chat',label:'Chat'},{value:'terminal',label:'Terminal'},{value:'files',label:'Files'}] as const
 type Tab=typeof tabs[number]['value']
-
-function useDetail(id:string,pending:boolean) {
-  const {revision}=useApp()
-  const result=useApi(()=>api.session(id),id,!pending)
-  const {refresh}=result
-  const lastRevision=useRef(revision)
-  useEffect(()=>{
-    if(pending)return
-    let timer:number|undefined
-    let last=Date.now()
-    function schedule(){
-      if(timer!==undefined)return
-      timer=window.setTimeout(()=>{
-        timer=undefined
-        last=Date.now()
-        refresh()
-      },Math.max(0,1000-(Date.now()-last)))
-    }
-    if(lastRevision.current!==revision) schedule()
-    lastRevision.current=revision
-    const off=live.on(m=>{if(m.type==='session'&&m.session.id===id)schedule()})
-    return ()=>{clearTimeout(timer);off()}
-  },[id,pending,refresh,revision])
-  return result
-}
 
 export function Detail({id}:{id:string}) {
   const [params]=useSearchParams()
@@ -58,7 +36,8 @@ export function Detail({id}:{id:string}) {
     <><h3 className="detail-loading">Đang mở phiên…</h3><Skeleton/></>
   const summary=sessions.find(s=>s.id===id)
   const current=ptys.find(p=>p.sessionId===id||p.ptyId===(summary??data).ptyId)
-  const detail={...data,...summary}
+  const detail={...data,...summary,model:data.model??summary?.model}
+  if(!detail.live&&data.activity)detail.status=data.activity
   if(current)Object.assign(detail,{live:true,ptyId:current.ptyId,status:current.status,accountId:current.accountId??detail.accountId})
   return <Workspace detail={detail}/>
 }
@@ -70,7 +49,7 @@ function Workspace({detail:s,unindexed=false}:{detail:SessionDetail;unindexed?:b
   const navigate=useNavigate()
   const [menu,setMenu]=useState(false)
   const [switching,setSwitching]=useState(params.has('switch'))
-  const [draft,setDraft]=useState('')
+  const [modelNotice,setModelNotice]=useState('')
   const [profile,setProfile]=useState<string>()
   const {pending,run,error}=useAction()
   const project=projects.find(p=>normalizePath(p.path)===normalizePath(s.projectPath))
@@ -84,24 +63,38 @@ function Workspace({detail:s,unindexed=false}:{detail:SessionDetail;unindexed?:b
   const tab=unindexed?'terminal':requested==='terminal'||requested==='both'||requested==='files'?requested:'chat'
   const terminal=tab==='terminal'||tab==='both'
   const chat=tab==='chat'||tab==='both'
+  const composer=useComposer(tab!=='files')
   const folder=folderName(s.projectPath)
   const name=agentNames[s.agent]
   const pickAccount=()=>{setMenu(false);setSwitching(true)}
   const selectTab=(value:Tab)=>setParams({tab:value},{replace:true})
   function send(){
-    if(blocked||quota||(!ptyId&&!s.projectPath))return
+    if(composer.composing.current||blocked||quota||(!ptyId&&!s.projectPath))return
+    const draft=composer.input.current?.value??''
+    if(ptyId&&!draft.trim())return
     void run(async()=>{
-      if(ptyId){
-        if(!draft.trim())return
-        await api.ptyMessage(ptyId,draft.trim())
-      } else if(s.projectPath){
+      if(ptyId)await api.ptyMessage(ptyId,draft.trim())
+      else if(s.projectPath){
         const pty=await api.startPty({agent:s.agent,projectPath:s.projectPath,accountId,
           resumeNativeId:s.nativeId,prompt:draft.trim()||undefined})
-        openPty(pty,terminal?'terminal':'chat')
+        // Stay on the native session while the PTY boots, keeping the loaded pages.
+        update({type:'pty',pty:{...pty,sessionId:s.id}})
       }
-      setDraft('')
+      composer.clear(draft)
     })
   }
+  function changeModel(model:string){
+    if(!ptyId||blocked)return
+    void run(async()=>{
+      await api.ptyMessage(ptyId,'/model '+(model||'default'))
+      setModelNotice('Đã gửi lệnh đổi mô hình. Kiểm tra trong Terminal.')
+    })
+  }
+  useEffect(()=>{
+    if(!modelNotice)return
+    const timeout=setTimeout(()=>setModelNotice(''),4000)
+    return ()=>clearTimeout(timeout)
+  },[modelNotice])
   function stop(){
     if(!ptyId)return
     setMenu(false)
@@ -133,12 +126,17 @@ function Workspace({detail:s,unindexed=false}:{detail:SessionDetail;unindexed?:b
             <small className="truncate">{[folder,s.branch,account?.label].filter(Boolean).join(' · ')}</small>
             <small className="truncate">{[name,account?.profile,folder].filter(Boolean).join(' · ')}</small>
           </div>
+          <div className="session-model">
+            {ptyId&&s.agent!=='agy'?<ModelPicker agent={s.agent} value={s.model} disabled={blocked||s.status==='approval'} onChange={changeModel}/>:
+              <small className="truncate" title={s.model}>{s.model??'Mặc định'}</small>}
+          </div>
         </div>
         <IconButton className="compact-menu" icon="ellipsis" label="Tuỳ chọn phiên" onClick={()=>setMenu(true)}/>
       </header>
       {!unindexed&&<SegmentedControl<Tab> label="Hiển thị" options={tabs} value={terminal?'terminal':tab==='files'?'files':'chat'} onChange={selectTab}/>}
       <div className="row wide-actions">{actions}<IconButton icon="ellipsis" label="Tuỳ chọn phiên" onClick={()=>setMenu(true)}/></div>
     </div>
+    {modelNotice&&<div role="status" className="model-notice">{modelNotice}</div>}
     {error&&!switching&&<Banner tone="danger">{error}</Banner>}
     {quota&&<Banner tone="warning" icon="bolt" action={<Button onClick={pickAccount}>Đổi tài khoản</Button>}>
       <strong>{account?.label??name} đã hết hạn mức.</strong>Chọn tài khoản khác để tiếp tục phiên.
@@ -153,12 +151,16 @@ function Workspace({detail:s,unindexed=false}:{detail:SessionDetail;unindexed?:b
           {!chat&&approvals.filter(a=>a.ptyId===ptyId).map(a=><Approval key={a.id} request={a}/>)}
           <div className="composer-area">
             <form className="composer" onSubmit={e=>{e.preventDefault();send()}}>
-              <textarea aria-label="Giao việc" rows={1} value={draft} disabled={blocked||quota}
+              <textarea aria-label="Giao việc" rows={1} ref={composer.input}
                 placeholder={offline?'Kết nối lại với Home PC để gửi yêu cầu.':'Giao việc cho '+name+'…'}
-                onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{
-                  if(e.key!=='Enter'||e.nativeEvent.isComposing)return
-                  // Desktop: Enter sends, Shift+Enter adds a line. Touch keyboards keep Enter as newline (use the send button or Ctrl+Enter).
-                  if(e.ctrlKey||e.metaKey||(!e.shiftKey&&matchMedia('(pointer:fine)').matches)){e.preventDefault();send()}
+                onCompositionStart={()=>{composer.composing.current=true}}
+                onCompositionEnd={e=>{composer.composing.current=false;composer.capture(e.currentTarget)}}
+                onInput={e=>{
+                  if(!composer.composing.current&&!(e.nativeEvent as InputEvent).isComposing)composer.capture(e.currentTarget)
+                }}
+                onKeyDown={e=>{
+                  const mobile=matchMedia('(pointer:coarse), (max-width:743px)').matches
+                  if(shouldSend(e.nativeEvent,composer.composing.current,mobile)){e.preventDefault();send()}
                 }}/>
               <div className="row">
                 <button className="chip" type="button" onClick={pickAccount}>
@@ -168,7 +170,7 @@ function Workspace({detail:s,unindexed=false}:{detail:SessionDetail;unindexed?:b
                   <Icon name="folder" size={15}/><span className="truncate">{folder}</span><Icon name="chevron-down" size={14}/>
                 </button>
                 <IconButton icon="plus" label="Phiên mới" onClick={()=>newSession(project,s.agent)}/>
-                {ptyId?<IconButton type="submit" icon="arrow-up" variant="filled" label="Gửi" disabled={!draft.trim()||blocked||quota}/>:
+                {ptyId?<IconButton type="submit" icon="arrow-up" variant="filled" label="Gửi" disabled={!composer.filled||blocked||quota}/>:
                   <Button type="submit" size="sm" disabled={blocked||quota||!s.projectPath}>Tiếp tục</Button>}
               </div>
             </form>

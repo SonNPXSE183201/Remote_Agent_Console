@@ -38,7 +38,11 @@
 @media (max-width:743px) {
   .overview header .ui-btn,.stats small { display:none }
   .overview header .ui-icon-btn { display:flex }
-  .overview { gap:8px; padding-top:14px }
+  .overview { gap:12px; padding-top:8px }
+  .overview h1 { font:var(--t-title1) }
+  .overview-compact small { overflow-wrap:anywhere }
+  .overview .quota-card p { font:var(--t-subhead) }
+  .overview .project-cards { grid-template-columns:minmax(0,1fr) }
   .overview-columns { display:flex; flex-direction:column; align-items:stretch }
   .overview-columns section { gap:10px }
   .overview-columns .project-area { order:3 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Button } from '../../ui';
 import { AgentBadge, agentNames, EmptyState, LoadError, pathName, relativeTime, useSessions } from '../_shared/common';
 import { boardColumns, groupSessions } from './grouping';
 import './board.css';
@@ -31,7 +32,7 @@ export function BoardPage({ projectPath }: { projectPath?: string }) {
               {session.status === 'error' && <span className="ft-board__warning">Phiên gặp lỗi</span>}
               {session.status === 'approval' && <span className="ft-board__waiting">Cần phê duyệt</span>}
             </button>
-            {session.parentSessionId && <button className="ft-board__parent" onClick={() => navigate(`/sessions/${encodeURIComponent(session.parentSessionId!)}`)}>← từ {parentName}</button>}
+            {session.parentSessionId && <Button size="sm" variant="plain" className="ft-board__parent" onClick={() => navigate(`/sessions/${encodeURIComponent(session.parentSessionId!)}`)}>← Từ {parentName}</Button>}
           </article>;
         })}
         {groups[column.id].length === 0 && <EmptyState title="Chưa có phiên" detail={column.id === 'done' ? 'Các phiên hoàn thành trong 7 ngày qua sẽ hiện ở đây.' : 'Các phiên thuộc trạng thái này sẽ hiện ở đây.'} />}

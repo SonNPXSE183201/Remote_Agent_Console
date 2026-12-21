@@ -78,6 +78,7 @@ export interface SessionSummary {
   startedAt?: string;
   updatedAt: string;
   messageCount?: number;
+  model?: string; // last model recorded by the CLI
   parentSessionId?: string; // delegation: e.g. claude session that spawned this codex session
   branch?: string;
 }
@@ -101,6 +102,8 @@ export interface ChatMessage {
 }
 
 export interface SessionDetail extends SessionSummary {
+  activity?: ChatUpdate["activity"]; // hint from recent external CLI records
+  cursor?: number; // next JSONL byte to read, including any partial line
   messages: ChatMessage[];
   hasMore: boolean; // older messages available (paging via ?before=<id>)
 }
@@ -111,6 +114,7 @@ export interface StartSessionRequest {
   agent: AgentKind;
   projectPath: string; // must be allowed
   accountId?: string; // default account for agent if omitted
+  model?: string; // omit for CLI default
   prompt?: string; // optional first task, typed into the PTY once ready
   resumeNativeId?: string; // resume an existing CLI session
   effort?: "low" | "medium" | "high"; // passed if CLI supports it
@@ -162,6 +166,7 @@ export interface Overview {
 // GET    /api/health                              -> { ok: true, version }
 // POST   /api/auth/check                          -> { ok: true }   (validates token)
 // GET    /api/overview                            -> Overview
+// GET    /api/models/:agent                       -> string[] (explicit model ids)
 // GET    /api/agents                              -> AgentInfo[]
 // GET    /api/projects                            -> Project[]
 // POST   /api/projects        {path}              -> Project       (adds to allow-list)
@@ -188,7 +193,19 @@ export interface Overview {
 
 // ---------- WebSocket /ws?token=<token> ------------------------------------
 
+export interface ChatUpdate {
+  type: "chat";
+  sessionId: string;
+  cursor: number;
+  messages: ChatMessage[]; // upsert by id (including completed tools)
+  model?: string;
+  activity?: "running" | "waiting"; // inferred for external terminals
+  reset?: boolean; // source replaced or truncated, reload latest page
+}
+
 export type ClientWsMessage =
+  | { type: "watch-chat"; sessionId: string; cursor: number; pendingFrom?: number }
+  | { type: "unwatch-chat"; sessionId: string }
   | { type: "subscribe"; ptyId: string } // start receiving output for a PTY (server replays scrollback first)
   | { type: "unsubscribe"; ptyId: string }
   | { type: "input"; ptyId: string; data: string }
@@ -196,6 +213,7 @@ export type ClientWsMessage =
   | { type: "ping" };
 
 export type ServerWsMessage =
+  | ChatUpdate
   | { type: "output"; ptyId: string; data: string } // raw terminal bytes (utf8), for xterm.js
   | { type: "pty"; pty: PtyInfo } // created / status changed
   | { type: "pty-exit"; ptyId: string; code: number | null }

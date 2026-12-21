@@ -3,7 +3,7 @@ import { useParams } from 'react-router-dom'
 import { ProjectButton } from '../Projects'
 import { useDialogs } from '../state/dialogs'
 import { useApp } from '../state/store'
-import { agentNames, Button, EmptyState, IconButton, SearchField, SegmentedControl, Skeleton } from '../ui'
+import { agentNames, Button, EmptyState, IconButton, SearchField, SegmentedControl, Select, Skeleton } from '../ui'
 import { SessionRow } from './list'
 import { filterSessions, type Filter } from './filter'
 import { Detail } from './Detail'
@@ -37,10 +37,8 @@ export function Sessions() {
         </header>
         <ProjectButton/>
         <SearchField value={query} onChange={setQuery} placeholder="Tìm session, dự án, tệp"/>
-        {extra&&<select aria-label="Agent" className="account-select" value={agent} onChange={e=>setAgent(e.target.value)}>
-          <option value="">Tất cả agent</option>
-          {Object.entries(agentNames).map(([id,name])=><option value={id} key={id}>{name}</option>)}
-        </select>}
+        {extra&&<Select label="Agent" value={agent} onChange={setAgent}
+          options={[{value:'',label:'Tất cả agent'},...Object.entries(agentNames).map(([value,label])=>({value,label}))]}/>}
         <SegmentedControl<Filter> label="Trạng thái" options={filters} value={filter} onChange={setFilter}/>
       </div>
       <div className="list-content">

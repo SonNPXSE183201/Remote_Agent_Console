@@ -1,12 +1,15 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync, existsSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync, existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import Fastify from "fastify";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServerWsMessage } from "@rac/shared";
 import { Bus, type Ctx, type DaemonConfig } from "../context.js";
+import { buildServer } from "../server.js";
+import { ChatTail } from "./chat.js";
+import { codexModels, listModels } from "./models.js";
 import { parseAgyList, parseDbTime } from "./agy.js";
 import { detectTargets, extractCdDir, linkDelegations } from "./delegation.js";
 import { registerSessionRoutes } from "./routes.js";
@@ -523,4 +526,120 @@ describe("routes", () => {
   });
 });
 
+describe("session streaming", () => {
+  const line = (value: unknown) => JSON.stringify(value) + "\r\n";
+  const sessionId = "claude:" + CLAUDE_ID;
+  const user = (content: unknown) => line({ type: "user", message: { content } });
+  const assistant = (content: unknown) => line({ type: "assistant", message: { content, model: "claude-test" } });
 
+  it("reads only complete UTF-8 rows and updates a pending call across writes and reconnects", async () => {
+    const start = user("lịch sử");
+    const file = putClaude(CLAUDE_ID, start);
+    const idx = await startIndex();
+    const initial = (await idx.detail(sessionId))!;
+    expect(initial.cursor).toBe(Buffer.byteLength(start));
+    const sub = { type: "watch-chat" as const, sessionId, cursor: initial.cursor! };
+    const tail = new ChatTail({ file, agent: "claude" }, sub);
+    expect(await tail.read()).toBeUndefined();
+    const bytes = Buffer.from(user("mới"));
+    const split = bytes.indexOf("ớ") + 1;
+    appendFileSync(file, bytes.subarray(0, split));
+    expect(await tail.read()).toBeUndefined();
+    appendFileSync(file, bytes.subarray(split));
+    const first = (await tail.read())!;
+    expect(first.messages.map(m => m.text)).toEqual(["mới"]);
+    expect(first.activity).toBe("running");
+    appendFileSync(file, assistant([{ type: "tool_use", name: "Read", id: "tool1" }]));
+    const tool = (await tail.read())!;
+    expect(tool.model).toBe("claude-test");
+    expect(tool.messages[0].tool?.status).toBe("pending");
+    appendFileSync(file, user([{ type: "tool_result", tool_use_id: "tool1", content: "ok" }]) + assistant("xong"));
+    const resume = new ChatTail({ file, agent: "claude" }, { ...sub, pendingFrom: first.cursor, cursor: tool.cursor });
+    const result = (await resume.read())!;
+    expect(result.messages).toMatchObject([
+      { id: tool.messages[0].id, tool: { status: "ok", output: "ok" } }, { text: "xong" },
+    ]);
+    expect(result.activity).toBe("waiting");
+    expect(await tail.read()).toEqual(result);
+    expect(await resume.read()).toBeUndefined();
+    expect((await idx.detail(sessionId))?.model).toBe("claude-test");
+    writeFileSync(file, user("new"));
+    expect(await resume.read()).toMatchObject({ reset: true });
+  });
+
+  it("drains missed turns beyond a REST page without gaps or duplicate ids", async () => {
+    const first = line({ type: "user", timestamp: new Date().toISOString(), message: { content: "Start" } });
+    const file = putClaude(CLAUDE_ID, first);
+    const idx = await startIndex();
+    const initial = (await idx.detail(sessionId))!;
+    expect(initial.activity).toBe("running");
+    const tail = new ChatTail({ file, agent: "claude" }, { type: "watch-chat", sessionId, cursor: initial.cursor! });
+    const texts = Array.from({ length: 270 }, (_, i) => "Tin " + i);
+    appendFileSync(file, texts.map(user).join(""));
+    const messages = [];
+    do {
+      const page = (await tail.read())!;
+      expect(page.messages.length).toBeLessThanOrEqual(128);
+      messages.push(...page.messages);
+    } while (tail.more);
+    expect(messages.map(m => m.text)).toEqual(texts);
+    expect(new Set(messages.map(m => m.id)).size).toBe(texts.length);
+    expect(await tail.read()).toBeUndefined();
+  });
+
+  it("extracts the latest Codex context, filters cache ids and handles event-only status", async () => {
+    const context = (model: string) => line({ type: "turn_context", payload: { model } });
+    const file = putCodex(CODEX_ID, fix("codex-basic.jsonl") + "\n" + context("first") + context("latest"));
+    const idx = await startIndex();
+    const sessionId = "codex:" + CODEX_ID;
+    const page = (await idx.detail(sessionId))!;
+    expect(page.model).toBe("latest");
+    expect((await idx.list({}))[0].model).toBe("latest");
+    const tail = new ChatTail({ file, agent: "codex" }, { type: "watch-chat", sessionId, cursor: page.cursor! });
+    appendFileSync(file, context("new-model"));
+    expect(await tail.read()).toMatchObject({ activity: "running", model: "new-model", messages: [] });
+    appendFileSync(file, line({ type: "event_msg", payload: { type: "task_complete" } }));
+    expect(await tail.read()).toMatchObject({ activity: "waiting", messages: [] });
+    expect(codexModels({ models: [{slug:"abc"}, {slug:"abc"}, {slug:"bad\nid"}, {slug:"no",visibility:"hide"}, null] })).toEqual(["abc"]);
+    expect(await listModels("claude")).toEqual(["opus", "sonnet", "haiku"]);
+    expect(await listModels("agy")).toEqual([]);
+  });
+
+  it("delivers PC appends only to a subscribed WS and replays missed rows after resubscribe", async () => {
+    const file = putClaude(CLAUDE_ID, user("trước"));
+    const bus = new Bus();
+    const index = await startIndex({}, bus);
+    const app = await buildServer({ index, config, bus, pty: {}, accounts: {}, projects: {} } as Ctx);
+    await app.ready();
+    const socket = await app.injectWS("/ws?token=t");
+    const other = await app.injectWS("/ws?token=t");
+    const received: any[] = [];
+    const others: any[] = [];
+    socket.on("message", data => received.push(JSON.parse(data.toString())));
+    other.on("message", data => others.push(JSON.parse(data.toString())));
+    const wait = (n: number) => vi.waitFor(() => expect(received).toHaveLength(n), { timeout: 3000 });
+    try {
+      const { cursor } = (await index.detail(sessionId))!;
+      const watch = { type: "watch-chat", sessionId, cursor };
+      appendFileSync(file, user("ngay trước khi đăng ký"));
+      socket.send(JSON.stringify(watch));
+      await wait(1);
+      expect(received[0]).toMatchObject({ type: "chat", messages: [{ text: "ngay trước khi đăng ký" }] });
+      appendFileSync(file, assistant("trực tiếp"));
+      await wait(2);
+      expect(received[1]).toMatchObject({ type: "chat", messages: [{ text: "trực tiếp" }] });
+      socket.send(JSON.stringify({ type: "unwatch-chat", sessionId }));
+      socket.send(JSON.stringify({ type: "ping" }));
+      await wait(3);
+      expect(received[2].type).toBe("pong");
+      appendFileSync(file, user("sau khi ngủ"));
+      socket.send(JSON.stringify({ ...watch, cursor: received[1].cursor }));
+      await wait(4);
+      expect(received[3].messages.map((m: any) => m.text)).toEqual(["sau khi ngủ"]);
+      expect(others).toEqual([]);
+    } finally {
+      socket.terminate(); other.terminate();
+      await app.close();
+    }
+  });
+});

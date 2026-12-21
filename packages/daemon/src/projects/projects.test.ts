@@ -3,6 +3,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import Fastify from "fastify";
+import JSZip from "jszip";
+import { cleanDocxHtml } from "./docx.js";
+import { MAX_DOWNLOAD } from "./service.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Bus, type DaemonConfig } from "../context.js";
 import { invalidateGitCache, parsePorcelainZ } from "./git.js";
@@ -10,6 +13,8 @@ import { parseRel } from "./paths.js";
 import { createProjectsService, registerProjectRoutes } from "./index.js";
 
 const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "rac-proj-")));
+// Stop Git discovery at the fixture boundary even when TEMP lives inside a checkout.
+fs.writeFileSync(path.join(base, ".git"), "gitdir: unavailable\n");
 const dataDir = path.join(base, "data");
 const repo = path.join(base, "repo");
 const repo2 = path.join(base, "repo2"); // prefix trick sibling: "repo" vs "repo2"
@@ -205,6 +210,10 @@ describe("file", () => {
   });
   it("binary", async () => {
     expect(await svc.file(id, "bin.dat")).toMatchObject({ content: "", language: "binary" });
+    fs.writeFileSync(path.join(repo, "raw.dat"), Buffer.from([255, 220, 180, 156]));
+    expect((await svc.file(id, "raw.dat")).language).toBe("binary");
+    fs.writeFileSync(path.join(repo, "long.txt"), "x".repeat(7999) + "ệ");
+    expect((await svc.file(id, "long.txt")).language).toBe("text");
   });
   it("truncates at 512KB", async () => {
     const f = await svc.file(id, "big.txt");
@@ -249,6 +258,54 @@ describe("browse", () => {
 });
 
 describe("routes", () => {
+  it("guards text, bytes and document conversion with the same project boundary", async () => {
+    const app = Fastify();
+    await registerProjectRoutes(app, { projects: svc } as never);
+    try {
+      for (const route of ["file", "raw", "docx"]) {
+        const read = (file: string, project = id) => app.inject("/api/fs/" + route + "?" + new URLSearchParams({ project, path: file }));
+        for (const name of ["../outside/x.docx", "link/secret.txt", ".env.local", "src/AUTH.JSON", ".credentials.json", "mfa.json", ".git/config", ".ssh/id_rsa"]) {
+          expect((await read(name)).statusCode, route + " " + name).toBe(403);
+        }
+        expect((await read("a.txt", "aaaaaaaaaaaa")).statusCode).toBe(404);
+        expect((await read("C:\\test.docx")).statusCode).toBe(400);
+        expect((await read("src")).statusCode).toBe(400);
+      }
+      const raw = await app.inject("/api/fs/raw?project=" + id + "&path=bin.dat");
+      expect(raw.rawPayload).toEqual(Buffer.from([1, 2, 0, 3, 4]));
+      expect(raw.headers["content-disposition"]).toBe("attachment");
+      expect(raw.headers["cache-control"]).toBe("no-store");
+      const huge = path.join(repo, "huge.docx");
+      fs.writeFileSync(huge, "");
+      fs.truncateSync(huge, MAX_DOWNLOAD + 1);
+      for (const route of ["raw", "docx"]) {
+        expect((await app.inject("/api/fs/" + route + "?project=" + id + "&path=huge.docx")).statusCode).toBe(413);
+      }
+    } finally { await app.close(); }
+  });
+
+  it("only reconstructs safe document markup", () => {
+    const safe = cleanDocxHtml('<script>bad()</script><p onclick="bad()">OK</p><a href="javascript:bad()">x</a><img src="data:image/png;base64,AAAA" onerror="bad()"><img src="https://example.test/track"><a href="https://example.test/">link</a>');
+    expect(safe).not.toMatch(/<script|onclick|javascript:|onerror|track/);
+    expect(safe).toContain("<p>OK</p>");
+    expect(safe).toContain("data:image/png;base64,AAAA");
+    expect(safe).toContain('rel="noopener noreferrer"');
+  });
+
+  it("converts a tiny WordprocessingML archive and rejects malformed input", async () => {
+    const zip = new JSZip();
+    zip.file("word/document.xml", '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Chào &lt;script&gt;</w:t></w:r></w:p></w:body></w:document>');
+    fs.writeFileSync(path.join(repo, "tiny.docx"), await zip.generateAsync({ type: "nodebuffer" }));
+    fs.writeFileSync(path.join(repo, "broken.docx"), "broken");
+    const app = Fastify();
+    await registerProjectRoutes(app, { projects: svc } as never);
+    try {
+      const url = "/api/fs/docx?project=" + id + "&path=";
+      expect((await app.inject(url + "tiny.docx")).json()).toEqual({ html: "<p>Chào &lt;script&gt;</p>" });
+      expect((await app.inject(url + "broken.docx")).statusCode).toBe(422);
+      expect((await app.inject(url + "a.txt")).statusCode).toBe(400);
+    } finally { await app.close(); }
+  });
   it("maps errors to HTTP codes", async () => {
     const app = Fastify();
     app.setErrorHandler((err: Error & { statusCode?: number }, _q, reply) => reply.code(err.statusCode ?? 500).send({ error: err.message }));

@@ -9,10 +9,47 @@ import { saveConfig } from "../config.js";
 import { HttpError } from "./errors.js";
 import { gitDiff, gitStatus, lookupStatus, readBranch } from "./git.js";
 import { languageFor } from "./language.js";
-import { hasNul, isInsideLexical, isUnc, normKey, realpathNearestSync, realpathOrThrow, resolveInside } from "./paths.js";
+import { hasNul, isInsideLexical, isUnc, normKey, parseRel, realpathNearestSync, realpathOrThrow, resolveInside } from "./paths.js";
 
 const w = path.win32;
 const MAX_FILE = 512 * 1024;
+export const MAX_DOWNLOAD = 30 * 1024 * 1024;
+const sensitive = /^(?:\.git|\.git-credentials|\.ssh|\.aws|\.gnupg|\.env(?:\..*)?|\.npmrc|\.netrc|\.?credentials(?:\.json)?|\.claude\.json|auth\.json|mfa\.json|devices\.json|\.?tokens?(?:\.(?:json|txt))?|mcp_oauth_tokens\.json|id_(?:rsa|ed25519|ecdsa|dsa)|.*\.(?:pem|key|pfx|p12))$/i;
+
+function isBinary(data: Buffer) {
+  const sample = data.subarray(0, 8000);
+  if (sample.includes(0)) return true;
+  // A binary with no NUL bytes may still contain invalid UTF-8. Ignore any
+  // partial character at the boundary of the sample.
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(sample, { stream: true });
+    return false;
+  } catch { return true; }
+}
+
+/** Check the requested name and the resolved target (including junctions) on every read. */
+export async function readProjectFile(root: string, path: string, preview = false) {
+  if (parseRel(path).some(s => sensitive.test(s))) throw new HttpError(403, "protected file");
+  const resolved = await resolveInside(root, path);
+  if (!resolved.rel) throw new HttpError(400, "not a file");
+  if (resolved.abs.split(/[\\/]/).some(s => sensitive.test(s))) throw new HttpError(403, "protected file");
+  if (!(await fsp.stat(resolved.abs)).isFile()) throw new HttpError(400, "not a regular file");
+  const fh = await fsp.open(resolved.abs, "r").catch(() => { throw new HttpError(403, "access denied"); });
+  try {
+    const { size } = await fh.stat();
+    if (!preview && size > MAX_DOWNLOAD) throw new HttpError(413, "file too large");
+    const buffer = Buffer.alloc(preview ? Math.min(MAX_FILE, size) : size);
+    let offset = 0;
+    while (offset < buffer.length) {
+      const { bytesRead } = await fh.read(buffer, offset, buffer.length - offset, offset);
+      if (!bytesRead) break;
+      offset += bytesRead;
+    }
+    return { ...resolved, data: buffer.subarray(0, offset), truncated: offset < size };
+  } finally {
+    await fh.close();
+  }
+}
 const HIDDEN_DIRS = new Set(["$recycle.bin", "system volume information", "recovery", "config.msi", "$winreagent", "$windows.~bt", "$windows.~ws", "documents and settings"]);
 
 type Stats = (absPath: string) => { sessionCount: number; runningCount: number; lastActivity?: string };
@@ -209,7 +246,7 @@ export function createProjectsService(config: DaemonConfig, _bus: Bus): Projects
     const dirs: FolderEntry[] = [];
     const files: FolderEntry[] = [];
     for (const d of dirents) {
-      if (d.name.toLowerCase() === ".git") continue;
+      if (sensitive.test(d.name)) continue;
       const full = w.join(abs, d.name);
       const relPosix = relDir ? `${relDir}/${d.name}` : d.name;
       let isDir = d.isDirectory();
@@ -241,31 +278,13 @@ export function createProjectsService(config: DaemonConfig, _bus: Bus): Projects
 
   async function file(projectIdArg: string, rel: string) {
     const root = await requireRoot(projectIdArg);
-    const { abs, rel: relPosix, realRoot: rr } = await resolveInside(root, rel);
-    if (!relPosix) throw new HttpError(400, "not a file");
-    const st = await fsp.stat(abs);
-    if (!st.isFile()) throw new HttpError(400, "not a regular file");
-    const lang = languageFor(abs);
-    let fh: fsp.FileHandle;
-    try {
-      fh = await fsp.open(abs, "r");
-    } catch {
-      throw new HttpError(403, "access denied");
-    }
-    try {
-      const buf = Buffer.alloc(Math.min(st.size, MAX_FILE));
-      const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
-      const data = buf.subarray(0, bytesRead);
-      const truncated = st.size > MAX_FILE;
-      if (data.subarray(0, 8000).includes(0)) return { path: relPosix, content: "", language: "binary", truncated: false };
-      let content = data.toString("utf8");
-      if (truncated) content = content.replace(/\uFFFD$/, "");
-      const gs = lookupStatus(await gitStatus(rr), relPosix);
-      const gitDiffText = await gitDiff(rr, relPosix, gs);
-      return { path: relPosix, content, language: lang, truncated, ...(gitDiffText ? { gitDiff: gitDiffText } : {}) };
-    } finally {
-      await fh.close();
-    }
+    const { abs, rel: relPosix, realRoot: rr, data, truncated } = await readProjectFile(root, rel, true);
+    if (isBinary(data)) return { path: relPosix, content: "", language: "binary", truncated: false };
+    let content = data.toString("utf8");
+    if (truncated) content = content.replace(/\uFFFD$/, "");
+    const gs = lookupStatus(await gitStatus(rr), relPosix);
+    const gitDiffText = await gitDiff(rr, relPosix, gs);
+    return { path: relPosix, content, language: languageFor(abs), truncated, ...(gitDiffText ? { gitDiff: gitDiffText } : {}) };
   }
 
   return {

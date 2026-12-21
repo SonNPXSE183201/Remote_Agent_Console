@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { AgentKind, SessionSummary } from '@rac/shared';
 import { api, live } from '../../api/client';
+import { Button } from '../../ui';
 import './shared.css';
 
 export const agentNames: Record<AgentKind, string> = { claude: 'Claude', codex: 'Codex', agy: 'Agy' };
@@ -26,6 +27,9 @@ export function useSessions(projectPath?: string) {
   useEffect(() => {
     let active = true;
     const pending = new Map<string, SessionSummary>();
+    const offState = live.onState?.(state => {
+      if (state === 'open') setRevision(n=>n+1);
+    });
     let fetching = true;
     setLoading(true); setError(''); setSessions([]);
     const matches = (session: SessionSummary) => !projectPath || (!!session.projectPath && (normalizePath(session.projectPath) === normalizePath(projectPath) || normalizePath(session.projectPath).startsWith(`${normalizePath(projectPath)}/`)));
@@ -49,7 +53,7 @@ export function useSessions(projectPath?: string) {
       setSessions([...merged.values()].filter(matches));
     }).catch(() => { if (active) setError('Không tải được phiên. Kiểm tra kết nối với máy tính rồi thử lại.'); })
       .finally(() => { fetching = false; if (active) setLoading(false); });
-    return () => { active = false; off(); };
+    return () => { active = false; offState?.(); off(); };
   }, [projectPath, revision]);
   return { sessions, loading, error, retry: () => setRevision(n => n + 1) };
 }
@@ -57,5 +61,5 @@ export function EmptyState({ title, detail }: { title: string; detail?: string }
   return <div className="ft-empty"><strong>{title}</strong>{detail && <p>{detail}</p>}</div>;
 }
 export function LoadError({ message, retry }: { message: string; retry: () => void }) {
-  return <div className="ft-error" role="alert"><span>{message}</span><button className="ft-button" onClick={retry}>Thử lại</button></div>;
+  return <div className="ft-error" role="alert"><span>{message}</span><Button variant="gray" onClick={retry}>Thử lại</Button></div>;
 }

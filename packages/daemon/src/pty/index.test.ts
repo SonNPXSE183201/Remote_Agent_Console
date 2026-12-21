@@ -130,6 +130,18 @@ describe("PTY service with offline CLI", () => {
     expect(setLive).toHaveBeenLastCalledWith("claude:fixture-session", null);
   }, 15_000);
 
+  it("resumes PC history immediately and delivers prompt and model changes to the same PTY", async () => {
+    const { pty, output, findNewSession, setLive } = harness();
+    const run = await pty.start({ agent: "claude", projectPath, resumeNativeId: "pc-id", prompt: "Tiếp tục", model: "opus" });
+    expect(run.sessionId).toBe("claude:pc-id");
+    expect(setLive).toHaveBeenCalledWith(run.sessionId, expect.objectContaining({ ptyId: run.ptyId }));
+    await until(() => expect(output()).toContain('ARGS ["--resume","pc-id","--model","opus"]'));
+    await until(() => expect(output()).toContain('ECHO "Tiếp tục"'));
+    await pty.message(run.ptyId, "/model sonnet");
+    await until(() => expect(output()).toContain('ECHO "/model sonnet"'));
+    expect(findNewSession).not.toHaveBeenCalled();
+  }, 12_000);
+
   it("force-stops a child that ignores Ctrl+C after the grace period", async () => {
     const { pty, output, events } = harness({ ignoreStop: true });
     const info = await pty.start({ agent: "claude", projectPath, resumeNativeId: "fixture-session" });
@@ -144,8 +156,8 @@ describe("PTY service with offline CLI", () => {
 
   it.skipIf(process.platform !== "win32")("runs Codex resume and login through a Windows batch launcher", async () => {
     const { pty, output, findNewSession } = harness({ shim: true });
-    const resumed = await pty.start({ agent: "codex", projectPath, resumeNativeId: "fixture-session", effort: "medium" });
-    await until(() => expect(output()).toContain('ARGS ["resume","fixture-session","-c","check_for_update_on_startup=false","-c","model_reasoning_effort=medium"]'));
+    const resumed = await pty.start({ agent: "codex", projectPath, resumeNativeId: "fixture-session", effort: "medium", model: "test-codex" });
+    await until(() => expect(output()).toContain('ARGS ["resume","fixture-session","-c","check_for_update_on_startup=false","-m","test-codex","-c","model_reasoning_effort=medium"]'));
     expect(resumed.sessionId).toBe("codex:fixture-session");
     await pty.stop(resumed.ptyId);
     const login = await pty.login("codex:default");
@@ -177,6 +189,8 @@ it("validates the PTY and approval routes", async () => {
       { agent: "invalid", projectPath }, { agent: "claude", projectPath: "." },
       { agent: "claude", projectPath, cols: "100" }, { agent: "claude", projectPath, rows: 1.5 },
       { agent: "claude", projectPath, effort: "max" }, { agent: "claude", projectPath, resumeNativeId: "--dangerous" },
+      { agent: "claude", projectPath, model: "--flag" }, { agent: "codex", projectPath, model: "x\ny" },
+      { agent: "agy", projectPath, model: "opus" },
       { agent: "claude", projectPath, prompt: "\x1b[201~" },
     ]) {
       expect((await app.inject({ method: "POST", url: "/api/pty", payload: data })).statusCode).toBe(400);

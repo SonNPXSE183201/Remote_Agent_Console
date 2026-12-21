@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { claudeReset } from "./claudeQuota.js";
 import type { Account, AgentInfo, AgentKind } from "@rac/shared";
 import type { AccountsService, Bus, Ctx, DaemonConfig, RegisterRoutes } from "../context.js";
 
@@ -27,15 +28,12 @@ function decodeJwt(token: unknown): any {
 export function parseAgyUsage(text: string): { loggedIn: boolean; email?: string; usagePct?: number } {
   const lower = text.toLowerCase();
   const email = text.match(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/)?.[0];
-  // agy 1.6 prints a table: "<model group>\t<Weekly|Five Hour> Limit Remaining\t<N>%|disabled\t<reset>".
-  const remaining = [...text.matchAll(/limit remaining\s+(\d{1,3}(?:\.\d+)?)\s*%/gi)].map((m) => Number(m[1]));
-  let pct: number | undefined;
-  // Agy has separate quotas per model group (Gemini vs Claude/GPT); the account stays usable while any group has room.
-  if (remaining.length) pct = 100 - Math.max(...remaining);
-  else { const m = text.match(/(?:used|usage|quota)[^\d%]{0,30}(\d{1,3}(?:\.\d+)?)\s*%/i)?.[1] ?? text.match(/(\d{1,3}(?:\.\d+)?)\s*%/)?.[1]; pct = m === undefined ? undefined : Number(m); }
+  // Offline output parser only. Separate model/window percentages cannot
+  // reliably be collapsed into a single account-wide value.
+  const pct = Number(text.match(/^quota used:\s*(\d{1,3}(?:\.\d+)?)\s*%\s*$/im)?.[1]);
   const notLogged = /not logged in|not signed in|please log in|unauthenticated|agy login/i.test(lower);
-  const loggedIn = !notLogged && (!!email || remaining.length > 0 || /account|quota|usage|signed in|logged in|limit/i.test(lower));
-  return { loggedIn, email: mask(email), usagePct: pct === undefined ? undefined : Math.max(0, Math.min(100, pct)) };
+  const loggedIn = !notLogged && (!!email || /account|quota|usage|signed in|logged in|limit/i.test(lower));
+  return { loggedIn, email: mask(email), usagePct: loggedIn && pct <= 100 ? pct : undefined };
 }
 
 export function createAccountsService(config: DaemonConfig, bus: Bus, options: AccountsOptions = {}): AccountsService {
@@ -79,7 +77,7 @@ export function createAccountsService(config: DaemonConfig, bus: Bus, options: A
     if (agentCache.size) { fresh.catch(() => {}); return agentCache; }
     return fresh;
   }
-  async function status(row: StoredProfile): Promise<Omit<Account, "id" | "agent" | "profile" | "label" | "configDir" | "priority">> {
+  async function status(row: StoredProfile, singleClaude: boolean): Promise<Omit<Account, "id" | "agent" | "profile" | "label" | "configDir" | "priority">> {
     let loggedIn = false, email: string | undefined, plan: string | undefined, usagePct: number | undefined;
     let resetsAt: string | undefined;
     const home = row.configDir;
@@ -89,6 +87,9 @@ export function createAccountsService(config: DaemonConfig, bus: Bus, options: A
       loggedIn = fs.existsSync(path.join(home, ".credentials.json")) || !!oauth;
       email = mask(oauth?.emailAddress);
       plan = oauth?.organizationName ?? oauth?.plan ?? oauth?.subscriptionType;
+      // Additional profiles share the same projects junction. A session
+      // rejection cannot safely be assigned to one of those profiles.
+      if (singleClaude && loggedIn) resetsAt = await claudeReset(home, now());
     } else if (row.agent === "codex") {
       const auth = safeJson(path.join(home, "auth.json"));
       const tokens = auth?.tokens;
@@ -119,30 +120,34 @@ export function createAccountsService(config: DaemonConfig, bus: Bus, options: A
         usageCache.set(row.id!, { at: now(), value: usagePct, reset: resetsAt });
       }
     } else {
-      const found = (await discover()).get("agy");
-      if (found) try { const { stdout, stderr } = await run(found.binPath, ["usage"], { timeout: 10_000, windowsHide: true }); const parsed = parseAgyUsage(`${stdout}\n${stderr}`); loggedIn = parsed.loggedIn; email = parsed.email; usagePct = parsed.usagePct; } catch (e: any) { const parsed = parseAgyUsage(String(e?.stdout ?? "") + String(e?.stderr ?? "")); loggedIn = parsed.loggedIn; email = parsed.email; usagePct = parsed.usagePct; }
+      // Local setup is the only passive readiness hint. It cannot attest
+      // session validity or give an account-wide quota across model groups.
+      const onboarding = safeJson(path.join(homeDir, ".gemini", "antigravity-cli", "cache", "onboarding.json"));
+      loggedIn = onboarding?.onboardingComplete === true;
     }
     const exhausted = row.quotaExhausted && (!row.resetsAt || Date.parse(row.resetsAt) > now());
-    return { loggedIn, email, plan: plan ? String(plan) : undefined, usagePct, quotaExhausted: exhausted || undefined, resetsAt: exhausted ? row.resetsAt : resetsAt };
+    const rejected = row.agent === "claude" && !!resetsAt;
+    return { loggedIn, email, plan: plan ? String(plan) : undefined, usagePct, quotaExhausted: rejected || exhausted || undefined, resetsAt: rejected ? resetsAt : exhausted ? row.resetsAt : resetsAt };
   }
-  async function build(row: StoredProfile): Promise<Account> {
+  async function build(row: StoredProfile, singleClaude: boolean): Promise<Account> {
     const profileTitle = row.profile === "default" ? "Mặc định" : row.profile.charAt(0).toUpperCase() + row.profile.slice(1);
-    const result = { id: `${row.agent}:${row.profile}`, agent: row.agent, profile: row.profile, label: `${display[row.agent]} · ${profileTitle}`, configDir: row.configDir, priority: row.priority, ...await status({ ...row, id: `${row.agent}:${row.profile}` }) };
+    const result = { id: `${row.agent}:${row.profile}`, agent: row.agent, profile: row.profile, label: `${display[row.agent]} · ${profileTitle}`, configDir: row.configDir, priority: row.priority, ...await status({ ...row, id: `${row.agent}:${row.profile}` }, singleClaude) };
     return result;
   }
   return {
     async agents(): Promise<AgentInfo[]> { const found = await discover(); return (["claude", "codex", "agy"] as AgentKind[]).map(agent => ({ agent, installed: !!found.get(agent), ...found.get(agent) })); },
     async list(): Promise<Account[]> {
-      // Stale-while-revalidate: probing (`agy usage`, `where.exe`) can take seconds; never block a request on it once we have data.
-      if (accountsCache && Date.now() - accountsAt < 30_000) return accountsCache;
+      // Never keep a profile unavailable after its known reset time.
+      const expired = accountsCache?.some(a => a.quotaExhausted && a.resetsAt && Date.parse(a.resetsAt) <= now());
+      if (accountsCache && !expired && now() - accountsAt < 30_000) return accountsCache;
       const fresh = (refreshing ??= (async () => {
         try {
           const installed = await discover(); const rows = readStored();
           for (const agent of ["claude", "codex", "agy"] as AgentKind[]) if (installed.get(agent) && !rows.some(r => r.agent === agent && r.profile === "default")) rows.push({ agent, profile: "default", priority: rows.length, configDir: homes[agent] });
-          accountsCache = await Promise.all(rows.map(build)); accountsAt = Date.now(); return accountsCache;
+          const singleClaude = rows.filter(row => row.agent === "claude").length === 1;
+          accountsCache = await Promise.all(rows.map(row => build(row, singleClaude))); accountsAt = now(); return accountsCache;
         } finally { refreshing = undefined; }
       })());
-      if (accountsCache) { fresh.catch(() => {}); return accountsCache; }
       return fresh;
     },
     async get(id) { return (await this.list()).find(a => a.id === id); },

@@ -11,6 +11,8 @@ import {
 import { ClaudeScanner, claudeWanted, mapClaudeMessages, type RawLine, type ScanResult } from "./claude.js";
 import { CodexScanner, codexWanted, mapCodexMessages } from "./codex.js";
 import { linkDelegations, type ChildRef, type DelegationCall, type ParentCall } from "./delegation.js";
+import { activityOf } from "./chat.js";
+import { transcriptModel } from "./models.js";
 import { parseLine, streamLines } from "./lines.js";
 import { isSameOrUnder, iso, normPath } from "./util.js";
 
@@ -41,7 +43,7 @@ interface Entry {
 
 interface LiveState { ptyId?: string; status?: SessionSummary["status"]; accountId?: string }
 
-const CACHE_VERSION = 1;
+const CACHE_VERSION = 2;
 const HEAD_BYTES = 8 * 1024 * 1024;
 const LOOKAHEAD = 1024 * 1024;
 
@@ -220,6 +222,7 @@ export class SessionIndex implements SessionIndexService {
       updatedAt: iso(f.mtimeMs),
       messageCount: full ? r.messageCount : undefined,
       branch: r.branch,
+      model: r.model,
     };
     return { ...f, full, hidden: full && !title, startMs: r.startedAt, calls: r.calls, summary };
   }
@@ -394,6 +397,12 @@ export class SessionIndex implements SessionIndexService {
     return out;
   }
 
+  chatSource(id: string) {
+    const file = this.fileById.get(id);
+    const agent = this.entries.get(file ?? "")?.agent;
+    return file && agent ? { file, agent } : undefined;
+  }
+
   async detail(id: string, opts: { before?: string; limit?: number } = {}): Promise<SessionDetail | undefined> {
     const summary = this.view(id);
     if (!summary) return undefined;
@@ -408,15 +417,15 @@ export class SessionIndex implements SessionIndexService {
     }
     const file = this.fileById.get(id);
     if (!file) return { ...summary, messages: [], hasMore: false };
-    const { messages, hasMore } = await this.readPage(file, summary.agent, opts.before, limit);
-    return { ...summary, messages, hasMore };
+    const page = await this.readPage(file, summary.agent, opts.before, limit);
+    return { ...summary, ...page, model: page.model ?? summary.model, activity: summary.live ? undefined : page.activity };
   }
 
   async recentMessages(id: string, n: number): Promise<ChatMessage[]> {
     return (await this.detail(id, { limit: n }))?.messages ?? [];
   }
 
-  private async readPage(file: string, agent: AgentKind, before: string | undefined, limit: number): Promise<{ messages: ChatMessage[]; hasMore: boolean }> {
+  private async readPage(file: string, agent: AgentKind, before: string | undefined, limit: number): Promise<Pick<SessionDetail, "messages" | "hasMore" | "model" | "cursor" | "activity">> {
     const keyOf = (id: string) => { const m = /^o(\d+)\.(\d+)$/.exec(id); return m ? Number(m[1]) * 1000 + Number(m[2]) : undefined; };
     let size: number;
     try { size = (await stat(file)).size; } catch { return { messages: [], hasMore: false }; }
@@ -433,15 +442,22 @@ export class SessionIndex implements SessionIndexService {
     for (;;) {
       const start = Math.max(0, endLimit - win);
       const lines: RawLine[] = [];
-      await streamLines(file, (buf, offset) => {
-        if (!wanted(buf)) return;
+      let model: string | undefined;
+      let activity: SessionDetail["activity"];
+      const cursor = await streamLines(file, (buf, offset) => {
+        const message = wanted(buf);
+        if (!message && !/"type":"(turn_context|event_msg|system)"/.test(buf.toString("latin1", 0, 160))) return;
         const obj = parseLine(buf);
-        if (obj) lines.push({ offset, obj });
+        model = transcriptModel(obj) ?? model;
+        if (!before && obj?.timestamp && Date.now() - Date.parse(obj.timestamp) < 300_000) {
+          activity = activityOf(obj) ?? activity;
+        }
+        if (message && obj) lines.push({ offset, obj });
       }, { start, end: endLimit, dropFirstPartial: true });
       let msgs = map(lines);
       if (beforeKey != null) msgs = msgs.filter((m) => (keyOf(m.id) ?? 0) < beforeKey!);
       if (msgs.length > limit || start === 0) {
-        return { messages: msgs.slice(-limit), hasMore: start > 0 || msgs.length > limit };
+        return { cursor, model, activity, messages: msgs.slice(-limit), hasMore: start > 0 || msgs.length > limit };
       }
       win *= 4;
     }

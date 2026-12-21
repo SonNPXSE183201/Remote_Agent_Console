@@ -58,7 +58,17 @@ export function SearchField({value,onChange,placeholder='Tìm kiếm',autoFocus}
 export function SegmentedControl<T extends string>({options,value,onChange,label}: {
   options: readonly {value:T;label:ReactNode}[]; value:T; onChange:(v:T)=>void; label:string
 }) {
-  return <div className="ui-segments" role="group" aria-label={label}>
+  return <div className="ui-segments" role="group" aria-label={label} onKeyDown={event=>{
+    const buttons=Array.from(event.currentTarget.querySelectorAll('button'))
+    const index=buttons.indexOf(event.target as HTMLButtonElement)
+    const next=event.key==='ArrowRight'?index+1:event.key==='ArrowLeft'?index-1:
+      event.key==='Home'?0:event.key==='End'?buttons.length-1:null
+    if(next===null||index<0)return
+    event.preventDefault()
+    const button=buttons[(next+buttons.length)%buttons.length]
+    button.focus()
+    button.click()
+  }}>
     {options.map(o=><button type="button" key={o.value} aria-pressed={value===o.value} onClick={()=>onChange(o.value)}>{o.label}</button>)}
   </div>
 }

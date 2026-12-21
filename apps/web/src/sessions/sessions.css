@@ -24,8 +24,23 @@
 .wide-actions .ui-icon-btn { padding:0 }
 .detail-loading { padding:24px }
 .session-detail>.ui-banner { margin:10px 16px; flex:none }
-.conversation { gap:16px; flex:1; overflow:auto; padding:24px 24px 16px; overflow-wrap:anywhere; overscroll-behavior:contain }
-.conversation>* { flex:none }
+.session-model { display:flex; min-width:0; margin-top:3px }
+.session-model .ui-select { font:var(--t-footnote-em); min-height:30px; width:auto; min-width:min(144px,100%); padding:3px 8px }
+.model-notice { text-align:center; padding:6px; font:var(--t-footnote); color:var(--label-secondary) }
+.chat-pane { display:flex; position:relative; flex:1; min-width:0; min-height:0 }
+.new-messages {
+  position:absolute; bottom:8px; left:50%; transform:translateX(-50%); background:var(--accent-default);
+  color:var(--label-on-accent); border-radius:var(--radius-full); box-shadow:var(--shadow-2);
+  min-height:var(--hit); padding-inline:18px; font:var(--t-subhead-em); white-space:nowrap
+}
+.conversation { overflow-anchor:none; gap:16px; flex:1; overflow:auto; padding:24px 24px 16px; overflow-wrap:anywhere; overscroll-behavior:contain }
+.conversation>* { flex:none; min-width:0; max-width:100% }
+.conversation .markdown>* { min-width:0; max-width:100% }
+.conversation pre { max-width:100%; white-space:pre; overscroll-behavior-x:contain; tab-size:2 }
+.tool summary b { max-width:42% }
+.tool pre,.diff pre { max-height:min(44dvh,420px) }
+.conversation .tool pre { white-space:pre-wrap; overflow-wrap:anywhere }
+.tool+.tool,.tool+.diff { margin-top:-8px }
 .user-bubble { border-radius:var(--radius-xl); margin-left:8%; padding:10px 16px; white-space:pre-wrap; background:var(--bg-primary); color:var(--label-primary); border:1px solid var(--separator-opaque); box-shadow:0 1px 2px rgba(0,0,0,.04) }
 .conversation { background:var(--bg-primary); color:var(--label-primary) }
 .assistant { display:flex; gap:12px }
@@ -53,7 +68,22 @@
 .composer-area { padding:8px 24px 24px; flex:none }
 .composer { box-shadow:var(--shadow-2); background:var(--bg-elevated); padding:12px 12px 8px; gap:8px;
   border-radius:var(--radius-xl); border:1px solid var(--separator-opaque) }
-.composer textarea { resize:none; field-sizing:content; max-height:20dvh; min-height:22px; outline:none }
+.composer textarea {
+  width:100%; min-height:24px; max-height:40dvh; max-height:calc(var(--chat-height, 100dvh) * .4);
+  resize:none; line-height:24px; outline:none; overflow:auto; overflow-wrap:anywhere; overscroll-behavior:contain
+}
+.composer:focus-within { border-color:var(--accent-default) }
+.shell.in-session.chat-keyboard {
+  position:fixed; inset:var(--chat-top) 0 auto; height:var(--chat-height); padding-bottom:0
+}
+.chat-keyboard .session-detail { justify-content:flex-end }
+.chat-keyboard .session-detail .terminal-panel { min-height:0 }
+.chat-keyboard .composer-area { padding-block:4px }
+.chat-keyboard .detail-toolbar .subtitle { display:none }
+@media (max-width:743px) {
+  .chat-keyboard .detail-toolbar .session-model { display:none }
+  .chat-keyboard .session-detail .detail-toolbar { padding-block:4px }
+}
 .chip,.composer .ui-btn.plain { background:var(--fill-secondary); border-radius:var(--radius-full) }
 .chip { font:var(--t-footnote-em); min-height:32px; padding:4px 8px; display:flex; align-items:center; gap:6px }
 .composer button[type=submit] { margin-left:auto; flex:none }
@@ -76,10 +106,19 @@
   .composer { padding-inline:8px }
   .composer .row { gap:6px }
   .chip { gap:4px; padding-inline:6px }
-  .user-bubble { margin-left:18% }
+  .user-bubble { margin-left:8%; padding:9px 12px }
+  .conversation { padding-inline:12px; font-size:16px; line-height:22px }
+  .assistant { gap:8px }
+  .assistant .ui-avatar { display:none }
+  .tool summary,.diff .row { padding:6px 8px; gap:6px }
+  .tool summary svg:nth-child(2) { display:none }
+  .tool summary code,.tool pre,.diff pre,.markdown pre { font-size:13px; line-height:19px }
+  .markdown pre,.tool pre { padding:10px }
+  .markdown ol,.markdown ul { padding-left:20px }
+  .composer .chip { flex:1; min-width:var(--hit); justify-content:center }
 }
 @media (pointer:coarse),(max-width:1023px) {
-  .chip,.tool summary,.detail-toolbar .ui-segments button,.list-head h1 button { min-height:var(--hit) }
+  .session-model .ui-select,.chip,.tool summary,.detail-toolbar .ui-segments button,.list-head h1 button { min-height:var(--hit) }
   .list-head .ui-search,.list-head .project-btn { display:flex }
 }
 @media (max-width:1023px) {
@@ -94,7 +133,7 @@
   .list-head header button:last-child.ui-btn { background:var(--fill-primary) }
   .session-row { padding-block:8px }
   .detail-toolbar .back { display:flex }
-  .detail-toolbar header .row { justify-content:center }
+  .detail-toolbar header .row,.session-model { justify-content:center }
   .subtitle { margin-top:0 }
   .subtitle small:first-of-type { display:none }
   .subtitle small:last-child { display:block }

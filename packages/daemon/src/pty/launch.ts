@@ -7,7 +7,7 @@ type LaunchSpec = Awaited<ReturnType<AccountsService["launchSpec"]>>;
 
 export function prepareLaunch(
   spec: LaunchSpec,
-  { agent, resumeNativeId, effort }: StartSessionRequest,
+  { agent, resumeNativeId, effort, model }: StartSessionRequest,
   login: boolean,
 ): { command: string; args: string[] | string; env: Record<string, string> } {
   const args = [...spec.args];
@@ -21,6 +21,7 @@ export function prepareLaunch(
       if (agent === "codex") args.unshift("resume", resumeNativeId);
       else args.push(agent === "claude" ? "--resume" : "--conversation", resumeNativeId);
     }
+    if (model && agent !== "agy") args.push(agent === "claude" ? "--model" : "-m", model);
     if (effort) {
       if (agent === "codex") args.push("-c", `model_reasoning_effort=${effort}`);
       if (agent === "agy") args.push("--effort", effort);
