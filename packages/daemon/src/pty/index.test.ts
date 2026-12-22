@@ -142,6 +142,17 @@ describe("PTY service with offline CLI", () => {
     expect(findNewSession).not.toHaveBeenCalled();
   }, 12_000);
 
+  it("hands back the live PTY instead of opening the same session a second time", async () => {
+    const { pty, output } = harness();
+    const first = await pty.start({ agent: "claude", projectPath, resumeNativeId: "fixture-session" });
+    await until(() => expect(output()).toContain("FAKE READY"));
+    const again = await pty.start({ agent: "claude", projectPath, resumeNativeId: "fixture-session", prompt: "thêm việc" });
+    expect(again.ptyId).toBe(first.ptyId);
+    expect(pty.list()).toHaveLength(1);
+    await until(() => expect(output()).toContain("thêm việc"));
+    await pty.stop(first.ptyId);
+  }, 12_000);
+
   it("force-stops a child that ignores Ctrl+C after the grace period", async () => {
     const { pty, output, events } = harness({ ignoreStop: true });
     const info = await pty.start({ agent: "claude", projectPath, resumeNativeId: "fixture-session" });

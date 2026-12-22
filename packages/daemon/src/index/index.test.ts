@@ -468,6 +468,25 @@ describe("live state and findNewSession", () => {
     expect(found?.nativeId).toBe(later);
   });
 
+  it("never links a PTY to a Codex sub-agent thread started moments later in the same folder", async () => {
+    const root = "01a29cb6-0996-7b13-bfec-7f44aade8563";
+    const sub = "01a29cb8-182e-75b1-8365-0e09fc4561bc";
+    const rollout = (id: string, at: string, meta: object) => [
+      { timestamp: at, type: "session_meta", payload: { id, timestamp: at, cwd: "D:\\Proj\\App", ...meta } },
+      { timestamp: at, type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text: "việc " + id }] } },
+    ].map((o) => JSON.stringify(o)).join("\n") + "\n";
+    putCodex(root, rollout(root, "2026-01-01T10:00:05Z", { thread_source: "user" }));
+    putCodex(sub, rollout(sub, "2026-01-01T10:00:20Z", {
+      thread_source: "subagent", parent_thread_id: root,
+      source: { subagent: { thread_spawn: { parent_thread_id: root, depth: 1, agent_path: "/root/srs" } } },
+    }));
+    const idx = await startIndex();
+    const found = await idx.findNewSession("codex", "D:\\Proj\\App", new Date("2026-01-01T10:00:03Z"));
+    expect(found?.nativeId).toBe(root);
+    const child = (await idx.list({})).find((s) => s.nativeId === sub);
+    expect(child?.parentSessionId).toBe(`codex:${root}`);
+  });
+
   it("re-runs the agy list for agy lookups", async () => {
     let calls = 0;
     const idx = await startIndex({ agyList: async () => { calls++; return fix("agy-list.txt"); } });

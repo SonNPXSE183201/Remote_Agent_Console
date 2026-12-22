@@ -435,6 +435,13 @@ export function createPtyService(
     async start(input) {
       const req = startRequest(input);
       requireAllowed(req.projectPath);
+      // Resuming a session that already runs here would open the same conversation twice; the CLI
+      // then locks one copy ("This conversation is open in another app"). Hand back the live PTY.
+      const owner = req.resumeNativeId ? liveOwners.get(`${req.agent}:${req.resumeNativeId}`) : undefined;
+      if (owner && owner.exitCode === undefined && !owner.abort.signal.aborted) {
+        if (req.prompt) void queueMessage(owner, req.prompt).catch(() => {});
+        return { ...owner.info };
+      }
       const account = req.accountId
         ? await getAccount(req.accountId, req.agent)
         : await accounts.defaultFor(req.agent) ?? await accounts.get(`${req.agent}:default`);

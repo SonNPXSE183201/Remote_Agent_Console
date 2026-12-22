@@ -71,6 +71,10 @@ export class CodexScanner {
       if (pl.cwd) { r.cwd = String(pl.cwd); this.curCwd = r.cwd; }
       r.startedAt = parseTs(pl.timestamp) ?? ts;
       if (pl.git?.branch) r.branch = String(pl.git.branch);
+      // Codex multi-agent writes each sub-agent to its own rollout in the same cwd.
+      const spawn = pl.source?.subagent?.thread_spawn;
+      const parent = spawn?.parent_thread_id ?? (pl.thread_source === "subagent" ? pl.parent_thread_id : undefined);
+      if (typeof parent === "string" && parent) r.parentNativeId = parent;
       return true;
     }
     if (type === "turn_context") {

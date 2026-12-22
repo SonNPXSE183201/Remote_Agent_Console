@@ -19,6 +19,7 @@ export interface ScanResult {
   lastError: boolean;
   lastTs?: number;
   model?: string;
+  parentNativeId?: string; // native sub-agent thread (Codex multi-agent): the thread that spawned it
 }
 
 const WANTED = /^\{"type":"(user|assistant|summary|ai-title|custom-title)"/;

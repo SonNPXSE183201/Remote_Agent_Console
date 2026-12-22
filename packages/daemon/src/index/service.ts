@@ -37,13 +37,14 @@ interface Entry {
   full: boolean; // false = head-only scan (no message count / delegation calls yet)
   hidden: boolean; // fully scanned but no user prompt at all
   startMs?: number;
+  subagentOf?: string; // native sub-agent: parent session id
   calls: DelegationCall[];
   summary: SessionSummary;
 }
 
 interface LiveState { ptyId?: string; status?: SessionSummary["status"]; accountId?: string }
 
-const CACHE_VERSION = 2;
+const CACHE_VERSION = 3; // 3: sub-agent parents
 const HEAD_BYTES = 8 * 1024 * 1024;
 const LOOKAHEAD = 1024 * 1024;
 
@@ -69,6 +70,7 @@ export class SessionIndex implements SessionIndexService {
   private agyAt = 0;
   private base = new Map<string, SessionSummary>(); // without live state
   private startMsById = new Map<string, number | undefined>();
+  private subagents = new Set<string>();
   private fileById = new Map<string, string>();
   private sorted: SessionSummary[] = [];
   private live = new Map<string, LiveState>();
@@ -224,7 +226,8 @@ export class SessionIndex implements SessionIndexService {
       branch: r.branch,
       model: r.model,
     };
-    return { ...f, full, hidden: full && !title, startMs: r.startedAt, calls: r.calls, summary };
+    const subagentOf = r.parentNativeId ? `${f.agent}:${r.parentNativeId}` : undefined;
+    return { ...f, full, hidden: full && !title, startMs: r.startedAt, subagentOf, calls: r.calls, summary };
   }
 
   /** Re-discovers files and rescans only what changed. Serialized. */
@@ -312,7 +315,9 @@ export class SessionIndex implements SessionIndexService {
     const base = new Map<string, SessionSummary>();
     const startMs = new Map<string, number | undefined>();
     const fileById = new Map<string, string>();
+    const subagents = new Set<string>();
     for (const e of this.entries.values()) {
+      if (e.subagentOf) subagents.add(e.summary.id);
       if (e.hidden) continue;
       const prev = base.get(e.summary.id);
       if (prev && prev.updatedAt >= e.summary.updatedAt) continue;
@@ -339,7 +344,11 @@ export class SessionIndex implements SessionIndexService {
       for (const s of sorted.slice(this.opts.maxSessions)) { base.delete(s.id); startMs.delete(s.id); fileById.delete(s.id); }
       sorted = sorted.slice(0, this.opts.maxSessions);
     }
-    // Delegation: native agy parents first, then call-window matching.
+    // Delegation: native parents first (agy, Codex sub-agents), then call-window matching.
+    for (const e of this.entries.values()) {
+      const s = base.get(e.summary.id);
+      if (s && e.subagentOf && base.has(e.subagentOf) && fileById.get(s.id) === e.file) s.parentSessionId = e.subagentOf;
+    }
     for (const a of this.agySessions.values()) {
       const s = base.get(`agy:${a.nativeId}`);
       if (s && a.parentNativeId && base.has(`agy:${a.parentNativeId}`)) s.parentSessionId = `agy:${a.parentNativeId}`;
@@ -356,6 +365,7 @@ export class SessionIndex implements SessionIndexService {
 
     this.base = base;
     this.startMsById = startMs;
+    this.subagents = subagents;
     this.fileById = fileById;
     this.sorted = sorted.map((s) => base.get(s.id)!);
     for (const id of base.keys()) this.emitIfChanged(id, silent);
@@ -484,6 +494,8 @@ export class SessionIndex implements SessionIndexService {
     let best: { s: SessionSummary; t: number } | undefined;
     for (const b of this.sorted) {
       if (b.agent !== agent || !b.projectPath || normPath(b.projectPath) !== want) continue;
+      // A PTY runs the top-level thread; its sub-agents start moments later in the same folder.
+      if (this.subagents.has(b.id)) continue;
       const t = this.startMsById.get(b.id) ?? Date.parse(b.startedAt ?? b.updatedAt);
       if (t < minStart) continue;
       if (!best || t > best.t) best = { s: this.view(b.id)!, t };

@@ -68,6 +68,22 @@ function Workspace({detail:s,unindexed=false}:{detail:SessionDetail;unindexed?:b
   const chat=tab==='chat'||tab==='both'
   const composer=useComposer(tab!=='files')
   const queued=useOutbox(outbox,ptyId)
+  useEffect(()=>{if(ptyId)outbox.settle(ptyId,s.messages)},[ptyId,s.messages])
+  const [rushing,setRushing]=useState(false)
+  const held=queued.some(m=>m.state==='delivered')
+  // A busy CLI holds typed messages until its turn ends. "Gửi ngay" interrupts that turn (one Esc —
+  // never two, which the daemon turns into Ctrl+C) and then presses Enter, so whatever the CLI put
+  // back in its input box is submitted; an Enter on an empty box does nothing.
+  async function rush(){
+    if(!ptyId||rushing)return
+    setRushing(true)
+    try{
+      await api.ptyInterrupt(ptyId)
+      await new Promise(r=>setTimeout(r,1500))
+      await api.ptyInput(ptyId,'\r')
+    }catch(err){setModelNotice(reportError(err))}
+    finally{setRushing(false)}
+  }
   const folder=folderName(s.projectPath)
   const name=agentNames[s.agent]
   const pickAccount=()=>{setMenu(false);setSwitching(true)}
@@ -159,16 +175,21 @@ function Workspace({detail:s,unindexed=false}:{detail:SessionDetail;unindexed?:b
           </div>}
           {!chat&&approvals.filter(a=>a.ptyId===ptyId).map(a=><Approval key={a.id} request={a}/>)}
           <div className="composer-area">
+            {ptyId&&held&&<div className="outbox-bar">
+              <span>{name} đang bận nên chưa nhận tin.</span>
+              <button type="button" className="outbox-action" disabled={rushing||offline} onClick={()=>void rush()}
+                title={'Dừng việc '+name+' đang làm để xử lý tin của bạn ngay'}>{rushing?'Đang gửi…':'Gửi ngay'}</button>
+            </div>}
             {ptyId&&queued.length>0&&<ul className="outbox" aria-label="Tin nhắn đang chờ gửi">
               {queued.map(m=><li key={m.id} className={'outbox-item '+m.state}>
-                <Icon name={m.state==='failed'?'xmark':'clock'} size={14}/>
+                <Icon name={m.state==='failed'?'xmark':m.state==='delivered'?'checkmark':'clock'} size={14}/>
                 <span className="truncate" title={m.text}>{m.text}</span>
-                <small>{m.state==='sending'?'Đang gửi…':m.state==='failed'?(m.error??'Gửi lỗi'):'Đang chờ'}</small>
+                <small>{m.state==='sending'?'Đang gửi…':m.state==='delivered'?'Đã giao · chờ '+name+' nhận':m.state==='failed'?(m.error??'Gửi lỗi'):'Đang chờ'}</small>
                 {m.state==='failed'&&<button type="button" className="outbox-action" onClick={()=>outbox.retry(ptyId,m.id)}>Thử lại</button>}
-                {m.state!=='sending'&&<button type="button" className="outbox-action" aria-label="Bỏ tin nhắn này" onClick={()=>{
+                {m.state!=='sending'&&<button type="button" className="outbox-action" aria-label={m.state==='delivered'?'Ẩn tin nhắn này':'Bỏ tin nhắn này'} onClick={()=>{
                   const text=outbox.remove(ptyId,m.id)
                   if(text)composer.restore(text)
-                }}>Bỏ</button>}
+                }}>{m.state==='delivered'?'Ẩn':'Bỏ'}</button>}
               </li>)}
             </ul>}
             <form className="composer" onSubmit={e=>{e.preventDefault();send()}}>

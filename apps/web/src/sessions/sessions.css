@@ -149,3 +149,8 @@
 .outbox-item.sending small { color:var(--accent-default) }
 .outbox-item.failed { color:var(--danger-default, #d33) }
 .outbox-action { flex:none; border:0; background:none; color:var(--accent-default); font:inherit; cursor:pointer; padding:2px 4px }
+.outbox-item.delivered small { color:var(--success-default, inherit) }
+.outbox-bar { display:flex; align-items:center; gap:8px; margin:0 0 4px; padding:0 4px; font-size:13px; opacity:.85 }
+.outbox-bar > span { flex:1; min-width:0 }
+.outbox-bar .outbox-action { font-weight:600 }
+.outbox-action:disabled { opacity:.5; cursor:default }
