@@ -31,6 +31,14 @@ export function useComposer(visible:boolean){
     setFilled(false)
     if(input.current){input.current.value='';grow(input.current)}
   }
+  /** Put a dropped queued message back for editing, unless the user is already typing. */
+  function restore(text:string){
+    const el=input.current
+    if(!el||el.value.trim())return
+    el.value=text
+    capture(el)
+    el.focus()
+  }
   useLayoutEffect(()=>{
     const el=input.current
     if(!visible||!el)return
@@ -69,5 +77,5 @@ export function useComposer(visible:boolean){
       shell?.style.removeProperty('--chat-top')
     }
   },[visible])
-  return {input,composing,filled,capture,clear}
+  return {input,composing,filled,capture,clear,restore}
 }

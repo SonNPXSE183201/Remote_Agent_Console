@@ -139,3 +139,13 @@
   .subtitle small:last-child { display:block }
   .conversation { padding-top:12px }
 }
+
+/* Messages waiting to be delivered to the agent CLI (sent while an earlier one is in flight). */
+.outbox { list-style:none; margin:0 0 6px; padding:0; display:flex; flex-direction:column; gap:4px }
+.outbox-item { display:flex; align-items:center; gap:8px; min-width:0; padding:6px 10px; font-size:13px;
+  background:var(--fill-secondary); border-radius:var(--radius-md, 8px); color:var(--text-secondary, inherit) }
+.outbox-item > .truncate { flex:1; min-width:0; color:var(--text-primary, inherit) }
+.outbox-item small { flex:none; opacity:.75 }
+.outbox-item.sending small { color:var(--accent-default) }
+.outbox-item.failed { color:var(--danger-default, #d33) }
+.outbox-action { flex:none; border:0; background:none; color:var(--accent-default); font:inherit; cursor:pointer; padding:2px 4px }

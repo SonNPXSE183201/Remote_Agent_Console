@@ -4,7 +4,7 @@ import type { AgentKind, SessionDetail } from '@rac/shared'
 import { api } from '../api/client'
 import { useDialogs } from '../state/dialogs'
 import { FilesPage, TerminalView } from '../routes'
-import { useAction } from '../state/api'
+import { reportError, useAction } from '../state/api'
 import { accountReady, folderName, normalizePath, sessionUrl, useApp } from '../state/store'
 import { AgentAvatar, AgentBadge, agentNames, Banner, Button, Dialog, EmptyState, Icon, IconButton, SegmentedControl, Skeleton, StatusPill } from '../ui'
 import { shouldSend, useComposer } from './composer'
@@ -12,6 +12,9 @@ import { ModelPicker } from './ModelPicker'
 import { useDetail } from './useDetail'
 import { Messages } from './Messages'
 import { Approval } from './Approval'
+import { createOutbox, useOutbox } from './outbox'
+
+const outbox=createOutbox((ptyId,text)=>api.ptyMessage(ptyId,text),reportError)
 
 const tabs=[{value:'chat',label:'Chat'},{value:'terminal',label:'Terminal'},{value:'files',label:'Files'}] as const
 type Tab=typeof tabs[number]['value']
@@ -64,6 +67,7 @@ function Workspace({detail:s,unindexed=false}:{detail:SessionDetail;unindexed?:b
   const terminal=tab==='terminal'||tab==='both'
   const chat=tab==='chat'||tab==='both'
   const composer=useComposer(tab!=='files')
+  const queued=useOutbox(outbox,ptyId)
   const folder=folderName(s.projectPath)
   const name=agentNames[s.agent]
   const pickAccount=()=>{setMenu(false);setSwitching(true)}
@@ -71,10 +75,15 @@ function Workspace({detail:s,unindexed=false}:{detail:SessionDetail;unindexed?:b
   function send(){
     if(composer.composing.current||blocked||quota||(!ptyId&&!s.projectPath))return
     const draft=composer.input.current?.value??''
-    if(ptyId&&!draft.trim())return
+    if(ptyId){
+      // Never wait for the previous message: queue it and free the composer at once.
+      if(!draft.trim())return
+      outbox.enqueue(ptyId,draft.trim())
+      composer.clear(draft)
+      return
+    }
     void run(async()=>{
-      if(ptyId)await api.ptyMessage(ptyId,draft.trim())
-      else if(s.projectPath){
+      if(s.projectPath){
         const pty=await api.startPty({agent:s.agent,projectPath:s.projectPath,accountId,
           resumeNativeId:s.nativeId,prompt:draft.trim()||undefined})
         // Stay on the native session while the PTY boots, keeping the loaded pages.
@@ -150,6 +159,18 @@ function Workspace({detail:s,unindexed=false}:{detail:SessionDetail;unindexed?:b
           </div>}
           {!chat&&approvals.filter(a=>a.ptyId===ptyId).map(a=><Approval key={a.id} request={a}/>)}
           <div className="composer-area">
+            {ptyId&&queued.length>0&&<ul className="outbox" aria-label="Tin nhắn đang chờ gửi">
+              {queued.map(m=><li key={m.id} className={'outbox-item '+m.state}>
+                <Icon name={m.state==='failed'?'xmark':'clock'} size={14}/>
+                <span className="truncate" title={m.text}>{m.text}</span>
+                <small>{m.state==='sending'?'Đang gửi…':m.state==='failed'?(m.error??'Gửi lỗi'):'Đang chờ'}</small>
+                {m.state==='failed'&&<button type="button" className="outbox-action" onClick={()=>outbox.retry(ptyId,m.id)}>Thử lại</button>}
+                {m.state!=='sending'&&<button type="button" className="outbox-action" aria-label="Bỏ tin nhắn này" onClick={()=>{
+                  const text=outbox.remove(ptyId,m.id)
+                  if(text)composer.restore(text)
+                }}>Bỏ</button>}
+              </li>)}
+            </ul>}
             <form className="composer" onSubmit={e=>{e.preventDefault();send()}}>
               <textarea aria-label="Giao việc" rows={1} ref={composer.input}
                 placeholder={offline?'Kết nối lại với Home PC để gửi yêu cầu.':'Giao việc cho '+name+'…'}
@@ -170,7 +191,7 @@ function Workspace({detail:s,unindexed=false}:{detail:SessionDetail;unindexed?:b
                   <Icon name="folder" size={15}/><span className="truncate">{folder}</span><Icon name="chevron-down" size={14}/>
                 </button>
                 <IconButton icon="plus" label="Phiên mới" onClick={()=>newSession(project,s.agent)}/>
-                {ptyId?<IconButton type="submit" icon="arrow-up" variant="filled" label="Gửi" disabled={!composer.filled||blocked||quota}/>:
+                {ptyId?<IconButton type="submit" icon="arrow-up" variant="filled" label={queued.length?'Thêm vào hàng đợi':'Gửi'} disabled={!composer.filled||offline||quota}/>:
                   <Button type="submit" size="sm" disabled={blocked||quota||!s.projectPath}>Tiếp tục</Button>}
               </div>
             </form>
